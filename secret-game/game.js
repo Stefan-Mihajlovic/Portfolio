@@ -596,6 +596,8 @@ let ricochetTime = 0;
 let cryoShotTime = 0;
 let aegisOrbCount = 0;
 let playerBlackHole = null;
+let weaponOvercharge = 0;
+const getOverchargeMult = () => 1 + weaponOvercharge * 0.18;
 let runCoins = 0;
 let missileTimer = 0;
 let weaponHeat = 0;
@@ -2175,10 +2177,14 @@ function dropTacticalCell(x, y, forcedKind = null) {
   if (!kind) {
     const roll = Math.random();
     const canDropWeapon = weaponLevel < 7 && weaponDropCooldown <= 0;
+    const canDropDmg = weaponLevel >= 7 && weaponDropCooldown <= 0;
     const weaponChance = weaponLevel <= 2 ? 0.24 : weaponLevel <= 4 ? 0.18 : 0.13;
     if (canDropWeapon && roll < weaponChance) {
       kind = 'weapon';
       weaponDropCooldown = 12 + weaponLevel * 3.5;
+    } else if (canDropDmg && roll < 0.22) {
+      kind = 'dmg';
+      weaponDropCooldown = 10;
     } else if (roll < 0.56) {
       // Creative arcade power-up drops! (Wingman Drone, Tesla Arc, Ricochet, Cryo, Aegis Orbs, Singularity Bomb)
       kind = pickCreativeDrop(Math.random());
@@ -2519,7 +2525,7 @@ function finishBossCollapse(b) {
   shockwaves.push({ x: b.x, y: b.y, radius: 280, color: '#ffe5a3', life: 0.6, maxLife: 0.6 });
   dropShards(b.x, b.y, 14, true);
   dropCoins(b.x, b.y, 14 + b.rank * 4);
-  dropTacticalCell(b.x - 28, b.y, weaponLevel < 7 ? 'weapon' : 'overshield');
+  dropTacticalCell(b.x - 28, b.y, weaponLevel < 7 ? 'weapon' : 'dmg');
   dropTacticalCell(b.x + 28, b.y, pickCreativeDrop(runSeed + b.rank * 3.7));
   if (shields < maxShields) dropTacticalCell(b.x, b.y + 18, 'shield');
   addScore(b.points, b.x, b.y, true, PALETTE.gold);
@@ -2779,7 +2785,7 @@ function killEnemy(e) {
 
   // Supply courier, Dread-Courier & Elite Ace guarantee creative & tactical drops!
   if (e.kind === 'dreadcourier') {
-    dropTacticalCell(e.x - 18, e.y, weaponLevel < 7 ? 'weapon' : 'overshield');
+    dropTacticalCell(e.x - 18, e.y, weaponLevel < 7 ? 'weapon' : 'dmg');
     dropTacticalCell(e.x + 18, e.y, pickCreativeDrop(Math.random()));
   } else if (e.kind === 'ace') {
     dropTacticalCell(e.x, e.y, pickCreativeDrop(Math.random()));
@@ -2858,7 +2864,8 @@ function updateHud() {
 
   // Weapon & mode dock (supports MK I through MK VII + Chicken Invaders thermal gauge!)
   const roman = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII'][clamp(weaponLevel - 1, 0, 6)];
-  weaponTierEl.textContent = `MK ${roman}`;
+  weaponTierEl.textContent = weaponOvercharge > 0 ? `MK ${roman} +${weaponOvercharge}` : `MK ${roman}`;
+  weaponTierEl.dataset.overcharged = String(weaponOvercharge > 0);
   const focused = preciseSteering();
   fireModeEl.textContent = weaponOverheated ? 'LOCKED' : overdriveTime > 0 ? 'OVERDRIVE' : focused ? 'LANCE' : 'WIDE';
   fireModeEl.classList.toggle('focus-on', focused && overdriveTime <= 0 && !weaponOverheated);
@@ -3128,6 +3135,7 @@ function launch() {
   if (contractHud) contractHud.hidden = true;
   overclockHudBadge.hidden = !meta.overclock;
   weaponLevel = rig.startWeapon;
+  weaponOvercharge = 0;
   maxHull = rig.hull;
   hull = rig.hull;
   maxShields = rig.shields;
@@ -3306,7 +3314,7 @@ function firePlayerWeapons(focused) {
   const vb = ventBoostTime > 0;
   // Clean, measured damage scaling across MK I–VII (evolves bolts instead of flooding the screen!)
   const tierScale = 1 + (weaponLevel - 1) * 0.08;
-  const dmgBoost = (focused ? 1.24 : 1) * (od ? 1.2 : 1) * (vb ? 1.2 : 1) * tierScale;
+  const dmgBoost = (focused ? 1.24 : 1) * (od ? 1.2 : 1) * (vb ? 1.2 : 1) * tierScale * getOverchargeMult();
 
   function shoot(ox, oy, angle, speed, dmg, opts = {}) {
     shots.push({
@@ -3669,13 +3677,13 @@ function update(dt) {
       if (d < bh.r * 1.15) {
         e.x += (dx / d) * 165 * dt;
         e.y += (dy / d) * 165 * dt;
-        e.hp -= 5.8 * dt;
+        e.hp -= 5.8 * (1 + weaponOvercharge * 0.15) * dt;
         e.flash = 0.08;
         if (e.hp <= 0) killEnemy(e);
       }
     }
     if (boss && !boss.dead && boss.entering <= 0 && Math.hypot(boss.x - bh.x, boss.y - bh.y) < bh.r + boss.r) {
-      damageBossCore(boss, 5.5 * dt);
+      damageBossCore(boss, 5.5 * (1 + weaponOvercharge * 0.15) * dt);
     }
     if (bh.life <= 0) {
       // Final Singularity Collapse Detonation!
@@ -3683,15 +3691,16 @@ function update(dt) {
       burst({ x: bh.x, y: bh.y, r: 34 }, '#ffd996', true);
       sound.effect('nova');
       addShake(11);
+      const bhBurst = 1 + weaponOvercharge * 0.15;
       for (const e of enemies) {
         if (e.dead || e === boss) continue;
         if (Math.hypot(e.x - bh.x, e.y - bh.y) < bh.r * 1.35 + e.r) {
-          e.hp -= 10;
+          e.hp -= 10 * bhBurst;
           if (e.hp <= 0) killEnemy(e);
         }
       }
       if (boss && !boss.dead && boss.entering <= 0 && Math.hypot(boss.x - bh.x, boss.y - bh.y) < bh.r * 1.35 + boss.r) {
-        damageBossCore(boss, 14);
+        damageBossCore(boss, 14 * bhBurst);
       }
       playerBlackHole = null;
     }
@@ -3737,7 +3746,7 @@ function update(dt) {
             r: 3.6,
             vx: Math.sin(aim) * 580,
             vy: Math.cos(aim) * 580,
-            dmg: 1.15,
+            dmg: 1.15 * (1 + weaponOvercharge * 0.15),
             hostile: false,
             bouncesLeft: ricochetTime > 0 ? 1 : 0,
           });
@@ -4074,7 +4083,7 @@ function update(dt) {
         r: 4.2,
         vx: side * 135,
         vy: -175,
-        dmg: isSeekerRig ? 1.05 : 0.95,
+        dmg: (isSeekerRig ? 1.05 : 0.95) * (1 + weaponOvercharge * 0.15),
         hostile: false,
         homing: true,
         age: 0,
@@ -4700,7 +4709,7 @@ function update(dt) {
               if (other === e || other.dead || other === boss || other.kind === 'mine') continue;
               if (Math.hypot(other.x - e.x, other.y - e.y) < 175) {
                 lightningArcs.push({ x1: e.x, y1: e.y, x2: other.x, y2: other.y, life: 0.18, maxLife: 0.18 });
-                other.hp -= 1.6;
+                other.hp -= 1.6 * (1 + weaponOvercharge * 0.15);
                 other.flash = 0.12;
                 if (other.hp <= 0) killEnemy(other);
                 chained++;
@@ -4839,8 +4848,8 @@ function update(dt) {
           size: 14,
         });
         sound.effect('overshield');
-      } else if (p.kind === 'weapon') {
-        if (weaponLevel < 7) {
+      } else if (p.kind === 'weapon' || p.kind === 'dmg') {
+        if (p.kind === 'weapon' && weaponLevel < 7) {
           weaponLevel++;
           const roman = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII'][weaponLevel - 1];
           popups.push({
@@ -4853,8 +4862,18 @@ function update(dt) {
             size: 14,
           });
         } else {
-          addScore(450, player.x, player.y - 22, true, PALETTE.gold);
-          novaCharge = Math.min(100, novaCharge + 35);
+          weaponOvercharge++;
+          const totalPct = Math.round(weaponOvercharge * 18);
+          shockwaves.push({ x: player.x, y: player.y, radius: 112, color: '#ff9d57', life: 0.34, maxLife: 0.34 });
+          popups.push({
+            x: player.x,
+            y: player.y - 26,
+            text: `DMG +${totalPct}% (MK VII +${weaponOvercharge})`,
+            color: '#ffb46e',
+            life: 1.15,
+            maxLife: 1.15,
+            size: 14,
+          });
         }
         sound.effect('upgrade');
       } else if (p.kind === 'shield') {

@@ -1287,6 +1287,7 @@ export function drawPickup(ctx, p) {
 
   const palette = {
     weapon: { rim: '#88f0de', core: '#16343d', label: 'W+', glow: null },
+    dmg: { rim: '#ff9d57', core: '#421a16', label: 'DMG', glow: 'rgba(255, 148, 72, 0.52)' },
     rapid: { rim: '#8eff85', core: '#163826', label: 'RF', glow: 'rgba(142, 255, 133, 0.44)' },
     shield: { rim: '#99dcff', core: '#172d44', label: '+S', glow: null },
     nova: { rim: '#ffd485', core: '#3c2918', label: 'NV', glow: null },

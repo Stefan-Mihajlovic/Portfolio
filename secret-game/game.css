@@ -4494,6 +4494,10 @@ body[data-forge='true'] .forge-bottom-dock {
   background: linear-gradient(90deg, var(--teal), var(--gold));
   transition: width 0.14s ease-out;
 }
+.tier-tag[data-overcharged='true'] {
+  color: var(--gold);
+  text-shadow: 0 0 12px rgb(255 180 92 / 0.52);
+}
 .creative-badge {
   display: inline-flex;
   align-items: center;
