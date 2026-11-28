@@ -3202,6 +3202,7 @@ function launch() {
   deathTick = 0;
   bossHud.hidden = true;
   sound.rewind();
+  sound.shuffleRun(runSeed);
   nextShot = 0;
   missileTimer = 0;
   weaponHeat = 0;
@@ -5698,6 +5699,17 @@ function syncSettingsUi() {
   setSideLeftBtn.setAttribute('aria-pressed', String(gameSettings.touchSide === 'left'));
   setSideRightBtn.setAttribute('aria-pressed', String(gameSettings.touchSide === 'right'));
 
+  // Sync Now Playing track display in Settings
+  const setTrackName = document.querySelector('#set-track-name');
+  const setTrackMeta = document.querySelector('#set-track-meta');
+  if (setTrackName && setTrackMeta) {
+    const info = sound.getTrackInfo();
+    const cat = sound.catalogSize;
+    const total = cat.waves + cat.bosses + cat.ambient;
+    setTrackName.textContent = info.title;
+    setTrackMeta.textContent = info.bpm > 0 ? `${info.genre} · ${info.bpm} BPM` : `${info.genre} · ${total} tracks`;
+  }
+
   // Sync Pause Menu 1-tap quick audio pills
   pauseMusicBtn.setAttribute('aria-pressed', String(musicOn));
   pauseMusicState.textContent = musicOn ? 'ON' : 'OFF';
@@ -5753,6 +5765,11 @@ setMusicVol?.addEventListener('input', () => {
 setMusicToggle?.addEventListener('click', () => {
   sound.setMusicMuted(!sound.musicMuted);
   if (!sound.musicMuted && sound.musicVolume <= 0) sound.setMusicVolume(100);
+  sound.uiClick();
+  syncSettingsUi();
+});
+document.querySelector('#set-track-skip')?.addEventListener('click', () => {
+  sound.nextTrack();
   sound.uiClick();
   syncSettingsUi();
 });

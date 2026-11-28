@@ -1,387 +1,28 @@
 // Procedural Web Audio engine:
-// High-energy 132 BPM arcade space-shooter anthem (A minor -> heroic chorus climax),
-// 3 distinct boss themes, warp hyper-jump audio, and unmistakable player-hit crunch with music ducking.
+// 20 multi-genre wave soundtracks (Synthwave, DnB, 8-Bit Chiptune, Acid 303, Space Funk,
+// Outrun, Cyber Darksynth, Baroque Synth, Industrial, Trance), 14 bespoke boss themes,
+// 3 ambient menu suites, warp hyper-jump audio, and tactile combat SFX.
+import {
+  MAIN_STEP,
+  mainBars,
+  SECTOR_SCORES,
+  BOSS_SCORES,
+  AMBIENT_SUITES,
+} from './music-scores.js';
 
 const hz = (note) => 440 * 2 ** ((note - 69) / 12);
 const comboScale = [69, 72, 74, 76, 79, 81, 84, 86, 88, 91, 93]; // A minor pentatonic
 
-// --- MAIN SOUNDTRACK: Driving 132 BPM Space-Shooter Anthem in A Minor (16-bar A + Pre-Chorus + Climax B) ---
-const MAIN_BPM = 132;
-const MAIN_STEP = 60 / MAIN_BPM / 4;
-
-// Progression:
-// Bars 0-3 (Launch Riff):  Am -> F -> G -> Em
-// Bars 4-7 (Tension Rise): Am -> F -> Dm -> E7 (snare build into climax!)
-// Bars 8-15 (Heroic Climax): Fmaj7 -> G -> Am -> C/G -> F -> G -> E7 -> Am (soaring supersaw lead + octave gallop!)
-const mainBars = [
-  // A1: Punchy arcade hook
-  { root: 45, chord: [0, 3, 7, 12], bass: [0, 12, 0, 12, 0, 12, 7, 12], lead: [[0, 24, 2], [2, 27, 2], [4, 29, 3], [8, 27, 2], [10, 24, 2], [12, 22, 4]] },
-  { root: 41, chord: [0, 4, 7, 12], bass: [0, 12, 0, 12, 0, 12, 7, 12], lead: [[0, 28, 2], [2, 31, 2], [4, 33, 3], [8, 31, 2], [10, 28, 2], [12, 26, 4]] },
-  { root: 43, chord: [0, 4, 7, 12], bass: [0, 12, 0, 12, 7, 12, 4, 12], lead: [[0, 26, 2], [2, 28, 2], [4, 31, 4], [10, 28, 2], [12, 26, 4]] },
-  { root: 40, chord: [0, 3, 7, 11], bass: [0, 12, 0, 12, 7, 10, 12, 10], lead: [[0, 27, 3], [4, 26, 3], [8, 24, 4], [12, 22, 4]] },
-
-  // A2: Escalation + Bar 7 snare build
-  { root: 45, chord: [0, 3, 7, 14], bass: [0, 12, 0, 12, 3, 12, 7, 12], lead: [[0, 24, 2], [2, 27, 2], [4, 31, 3], [8, 29, 2], [10, 27, 2], [12, 29, 4]] },
-  { root: 41, chord: [0, 4, 7, 14], bass: [0, 12, 0, 12, 4, 12, 7, 12], lead: [[0, 31, 3], [4, 33, 3], [8, 36, 4], [12, 33, 4]] },
-  { root: 50, chord: [0, 3, 7, 10], bass: [0, 12, 0, 12, 7, 12, 3, 10], lead: [[0, 24, 2], [2, 26, 2], [4, 27, 4], [8, 29, 4], [12, 27, 4]] },
-  { root: 40, chord: [0, 4, 7, 10, 16], bass: [0, 12, 4, 12, 7, 12, 10, 12], lead: [[0, 28, 3], [4, 31, 3], [8, 32, 4], [12, 35, 4]] },
-
-  // B1: SOARING CLIMAX CHORUS (octave-lifted anthem!)
-  { root: 41, chord: [0, 4, 7, 11, 16], bass: [0, 12, 0, 12, 0, 12, 7, 12], lead: [[0, 36, 3], [3, 38, 3], [6, 40, 4], [10, 38, 2], [12, 36, 4]] },
-  { root: 43, chord: [0, 4, 7, 12, 16], bass: [0, 12, 0, 12, 7, 12, 11, 12], lead: [[0, 36, 3], [3, 38, 3], [6, 40, 4], [10, 43, 2], [12, 40, 4]] },
-  { root: 45, chord: [0, 3, 7, 12, 15], bass: [0, 12, 0, 12, 3, 12, 7, 12], lead: [[0, 36, 2], [2, 39, 2], [4, 41, 4], [8, 39, 2], [10, 36, 2], [12, 34, 4]] },
-  { root: 48, chord: [0, 4, 7, 12, 16], bass: [0, 12, 0, 12, 7, 12, 4, 12], lead: [[0, 36, 4], [6, 34, 2], [8, 31, 4], [12, 28, 4]] },
-
-  // B2: Heroic peak & triumphant turnaround
-  { root: 41, chord: [0, 4, 7, 11, 16], bass: [0, 12, 0, 12, 4, 12, 7, 12], lead: [[0, 36, 3], [3, 40, 3], [6, 43, 4], [10, 40, 2], [12, 38, 4]] },
-  { root: 43, chord: [0, 4, 7, 14, 16], bass: [0, 12, 0, 12, 7, 12, 14, 12], lead: [[0, 38, 3], [4, 40, 3], [8, 43, 4], [12, 45, 4]] },
-  { root: 40, chord: [0, 4, 7, 10, 16], bass: [0, 12, 4, 12, 7, 12, 10, 12], lead: [[0, 40, 4], [4, 38, 2], [6, 35, 2], [8, 38, 4], [12, 35, 4]] },
-  { root: 45, chord: [0, 3, 7, 12, 15], bass: [0, 12, 7, 12, 3, 7, 10, 12], lead: [[0, 36, 6], [8, 31, 4], [12, 27, 4]] },
-];
-
-// --- 8 DISTINCT SECTOR SOUNDTRACKS (Unique BPM, scale, groove, bass & synth texture per dimension!) ---
-const SECTOR_SCORES = [
-  // Sector 0: Pelagic Rim — uses full 16-bar heroic mainBars anthem (132 BPM A minor)
-  { id: 'pelagic', useMainAnthem: true, bpm: 132 },
-  // Sector 1: Caldera Belt — Gritty 138 BPM D Phrygian industrial magma stomp
-  {
-    id: 'caldera',
-    bpm: 138,
-    root: 38,
-    leadWave: 'square',
-    bassWave: 'sawtooth',
-    padLevel: 0.03,
-    kicks: [0, 3, 6, 8, 11, 14],
-    snares: [4, 12],
-    bass: [0, 0, 12, 0, 1, 0, 7, 10],
-    bars: [
-      { shift: 0, chord: [0, 7, 12, 13], lead: [[0, 24, 3], [4, 25, 2], [6, 24, 2], [8, 22, 3], [12, 19, 4]] },
-      { shift: 1, chord: [0, 7, 12, 16], lead: [[0, 24, 2], [2, 27, 2], [4, 28, 3], [8, 27, 2], [10, 24, 2], [12, 22, 4]] },
-      { shift: 3, chord: [0, 7, 12, 15], lead: [[0, 27, 3], [4, 25, 2], [6, 24, 2], [8, 22, 4], [12, 24, 4]] },
-      { shift: 7, chord: [0, 5, 10, 12], lead: [[0, 24, 2], [3, 22, 2], [6, 19, 2], [8, 22, 3], [12, 25, 4]] },
-    ],
-    arpScale: [0, 1, 5, 7, 8, 10, 12],
-  },
-  // Sector 2: Opal Expanse — Shimmering 124 BPM F# minor crystal trance cascade
-  {
-    id: 'opal',
-    bpm: 124,
-    root: 42,
-    leadWave: 'triangle',
-    bassWave: 'sawtooth',
-    padLevel: 0.036,
-    kicks: [0, 4, 8, 12],
-    snares: [4, 12],
-    bass: [0, 12, 7, 12, 3, 12, 7, 10],
-    bars: [
-      { shift: 0, chord: [0, 3, 7, 10, 14], lead: [[0, 24, 4], [6, 27, 2], [8, 31, 4], [12, 29, 4]] },
-      { shift: 8, chord: [0, 4, 7, 11, 14], lead: [[0, 28, 4], [6, 31, 2], [8, 35, 4], [12, 31, 4]] },
-      { shift: 5, chord: [0, 3, 7, 10, 14], lead: [[0, 27, 3], [4, 29, 3], [8, 31, 4], [12, 27, 4]] },
-      { shift: 7, chord: [0, 4, 7, 10, 14], lead: [[0, 28, 3], [4, 31, 3], [8, 34, 4], [12, 31, 4]] },
-    ],
-    arpScale: [0, 3, 7, 10, 12, 15, 19],
-  },
-  // Sector 3: Eclipse Corona — High-velocity 144 BPM E minor arcade bullet-hell rush
-  {
-    id: 'eclipse',
-    bpm: 144,
-    root: 40,
-    leadWave: 'sawtooth',
-    bassWave: 'sawtooth',
-    padLevel: 0.028,
-    kicks: [0, 4, 8, 12, 14],
-    snares: [4, 12],
-    bass: [0, 12, 0, 12, 7, 12, 10, 12],
-    bars: [
-      { shift: 0, chord: [0, 3, 7, 12], lead: [[0, 24, 2], [2, 27, 2], [4, 31, 2], [6, 34, 2], [8, 36, 4], [12, 31, 4]] },
-      { shift: 8, chord: [0, 4, 7, 12], lead: [[0, 28, 2], [2, 31, 2], [4, 36, 4], [8, 35, 2], [10, 31, 2], [12, 28, 4]] },
-      { shift: 10, chord: [0, 4, 7, 12], lead: [[0, 26, 2], [2, 28, 2], [4, 31, 3], [8, 34, 4], [12, 31, 4]] },
-      { shift: 7, chord: [0, 4, 7, 11], lead: [[0, 28, 2], [2, 31, 2], [4, 35, 4], [8, 36, 4], [12, 35, 4]] },
-    ],
-    arpScale: [0, 3, 7, 10, 12, 14, 15],
-  },
-  // Sector 4: Astral Rift — Cybernetic 136 BPM C minor electro breakbeat
-  {
-    id: 'rift',
-    bpm: 136,
-    root: 36,
-    leadWave: 'square',
-    bassWave: 'sawtooth',
-    padLevel: 0.032,
-    kicks: [0, 6, 10],
-    snares: [4, 12],
-    bass: [0, 0, 12, 3, 0, 10, 7, 12],
-    bars: [
-      { shift: 0, chord: [0, 3, 7, 10], lead: [[0, 24, 2], [3, 27, 3], [6, 31, 2], [10, 29, 2], [12, 27, 4]] },
-      { shift: 5, chord: [0, 3, 7, 10], lead: [[0, 27, 2], [3, 31, 3], [6, 34, 2], [10, 31, 2], [12, 29, 4]] },
-      { shift: 8, chord: [0, 4, 7, 11], lead: [[0, 28, 3], [4, 31, 2], [6, 35, 4], [10, 31, 2], [12, 28, 4]] },
-      { shift: 7, chord: [0, 4, 7, 10], lead: [[0, 28, 2], [2, 31, 2], [6, 34, 4], [10, 31, 2], [12, 26, 4]] },
-    ],
-    arpScale: [0, 3, 5, 7, 10, 12, 15],
-  },
-  // Sector 5: Cryo Nebula — Atmospheric 120 BPM B minor crystalline sub-zero chime
-  {
-    id: 'cryo',
-    bpm: 120,
-    root: 47,
-    leadWave: 'triangle',
-    bassWave: 'triangle',
-    padLevel: 0.038,
-    kicks: [0, 6, 8],
-    snares: [4, 12],
-    bass: [0, 12, 7, 12, 0, 12, 3, 7],
-    bars: [
-      { shift: 0, chord: [0, 3, 7, 14], lead: [[0, 24, 4], [4, 26, 4], [8, 27, 4], [12, 31, 4]] },
-      { shift: 7, chord: [0, 4, 7, 14], lead: [[0, 28, 4], [6, 31, 2], [8, 26, 4], [12, 24, 4]] },
-      { shift: 8, chord: [0, 4, 7, 11], lead: [[0, 28, 3], [4, 31, 3], [8, 35, 4], [12, 31, 4]] },
-      { shift: 5, chord: [0, 3, 7, 12], lead: [[0, 27, 4], [4, 24, 4], [8, 22, 4], [12, 19, 4]] },
-    ],
-    arpScale: [0, 2, 3, 7, 10, 12, 14, 19],
-  },
-  // Sector 6: Iron Graveyard — Heavy 128 BPM G minor industrial war-march
-  {
-    id: 'graveyard',
-    bpm: 128,
-    root: 43,
-    leadWave: 'sawtooth',
-    bassWave: 'sawtooth',
-    padLevel: 0.034,
-    kicks: [0, 2, 8, 10, 14],
-    snares: [4, 12],
-    bass: [0, 0, 7, 0, 3, 0, 10, 7],
-    bars: [
-      { shift: 0, chord: [0, 7, 12, 15], lead: [[0, 24, 4], [4, 22, 2], [6, 19, 2], [8, 24, 4], [12, 27, 4]] },
-      { shift: 8, chord: [0, 7, 12, 16], lead: [[0, 24, 4], [4, 23, 2], [6, 19, 2], [8, 24, 4], [12, 28, 4]] },
-      { shift: 5, chord: [0, 7, 12, 15], lead: [[0, 27, 3], [4, 26, 3], [8, 24, 4], [12, 22, 4]] },
-      { shift: 7, chord: [0, 7, 11, 14], lead: [[0, 26, 4], [4, 23, 2], [6, 26, 2], [8, 29, 4], [12, 26, 4]] },
-    ],
-    arpScale: [0, 3, 5, 6, 7, 10, 12],
-  },
-  // Sector 7: Event Horizon — Relentless 150 BPM C# minor cosmic singularity finale!
-  {
-    id: 'singularity',
-    bpm: 150,
-    root: 37,
-    leadWave: 'sawtooth',
-    bassWave: 'sawtooth',
-    padLevel: 0.038,
-    kicks: [0, 4, 8, 12],
-    snares: [4, 12, 15],
-    bass: [0, 12, 0, 12, 3, 12, 7, 12],
-    bars: [
-      { shift: 0, chord: [0, 3, 7, 12, 15], lead: [[0, 36, 3], [3, 39, 3], [6, 41, 4], [10, 39, 2], [12, 36, 4]] },
-      { shift: 8, chord: [0, 4, 7, 11, 16], lead: [[0, 36, 3], [3, 40, 3], [6, 43, 4], [10, 40, 2], [12, 36, 4]] },
-      { shift: 5, chord: [0, 3, 7, 12, 15], lead: [[0, 39, 3], [4, 36, 3], [8, 34, 4], [12, 31, 4]] },
-      { shift: 7, chord: [0, 4, 7, 10, 16], lead: [[0, 35, 2], [2, 38, 2], [4, 40, 4], [8, 43, 4], [12, 40, 4]] },
-    ],
-    arpScale: [0, 3, 7, 8, 11, 12, 15, 19],
-  },
-  // Track 8: Pulsar Hyperway — Upbeat 142 BPM F minor eurobeat-synthwave overdrive!
-  {
-    id: 'pulsar',
-    bpm: 142,
-    root: 41,
-    leadWave: 'sawtooth',
-    bassWave: 'sawtooth',
-    padLevel: 0.032,
-    kicks: [0, 4, 8, 12],
-    snares: [4, 12],
-    bass: [0, 12, 7, 12, 10, 12, 7, 12],
-    bars: [
-      { shift: 0, chord: [0, 3, 7, 12], lead: [[0, 24, 2], [2, 27, 2], [4, 31, 2], [6, 29, 2], [8, 27, 2], [10, 31, 2], [12, 36, 4]] },
-      { shift: 8, chord: [0, 4, 7, 12], lead: [[0, 28, 2], [2, 31, 2], [4, 35, 2], [6, 31, 2], [8, 28, 4], [12, 31, 4]] },
-      { shift: 10, chord: [0, 4, 7, 12], lead: [[0, 26, 2], [2, 29, 2], [4, 33, 2], [6, 29, 2], [8, 36, 4], [12, 33, 4]] },
-      { shift: 7, chord: [0, 4, 7, 10], lead: [[0, 28, 2], [2, 31, 2], [4, 34, 4], [8, 36, 2], [10, 34, 2], [12, 31, 4]] },
-    ],
-    arpScale: [0, 3, 5, 7, 10, 12, 15, 17],
-  },
-  // Track 9: Deep Nebula — Hypnotic 126 BPM D minor progressive synth-odyssey
-  {
-    id: 'odyssey',
-    bpm: 126,
-    root: 38,
-    leadWave: 'triangle',
-    bassWave: 'sawtooth',
-    padLevel: 0.04,
-    kicks: [0, 4, 8, 12, 15],
-    snares: [4, 12],
-    bass: [0, 0, 12, 7, 0, 10, 12, 7],
-    bars: [
-      { shift: 0, chord: [0, 3, 7, 14], lead: [[0, 26, 4], [4, 24, 2], [6, 22, 2], [8, 19, 4], [12, 24, 4]] },
-      { shift: 3, chord: [0, 4, 7, 14], lead: [[0, 28, 4], [4, 26, 2], [6, 24, 2], [8, 28, 4], [12, 31, 4]] },
-      { shift: 5, chord: [0, 3, 7, 12], lead: [[0, 27, 4], [6, 31, 2], [8, 29, 4], [12, 27, 4]] },
-      { shift: 10, chord: [0, 4, 7, 14], lead: [[0, 28, 3], [4, 26, 3], [8, 24, 4], [12, 22, 4]] },
-    ],
-    arpScale: [0, 2, 3, 7, 9, 12, 14, 15],
-  },
-  // Track 10: Valkyrie Wing — Driving 146 BPM G# minor retro-arcade laser gallop
-  {
-    id: 'valkyrie',
-    bpm: 146,
-    root: 44,
-    leadWave: 'square',
-    bassWave: 'sawtooth',
-    padLevel: 0.03,
-    kicks: [0, 3, 8, 11, 14],
-    snares: [4, 12],
-    bass: [0, 12, 0, 7, 0, 12, 10, 7],
-    bars: [
-      { shift: 0, chord: [0, 3, 7, 12], lead: [[0, 24, 2], [2, 27, 2], [4, 31, 3], [8, 34, 2], [10, 31, 2], [12, 27, 4]] },
-      { shift: 5, chord: [0, 3, 7, 10], lead: [[0, 27, 2], [2, 31, 2], [4, 34, 3], [8, 31, 2], [10, 27, 2], [12, 24, 4]] },
-      { shift: 8, chord: [0, 4, 7, 11], lead: [[0, 28, 3], [4, 31, 2], [6, 35, 3], [10, 31, 2], [12, 28, 4]] },
-      { shift: 7, chord: [0, 4, 7, 11], lead: [[0, 28, 2], [2, 31, 2], [4, 35, 2], [6, 36, 2], [8, 35, 4], [12, 31, 4]] },
-    ],
-    arpScale: [0, 3, 7, 10, 12, 15, 19],
-  },
-  // Track 11: Obsidian Core — Dark 134 BPM E Phrygian cyber-industrial pulse
-  {
-    id: 'obsidian',
-    bpm: 134,
-    root: 40,
-    leadWave: 'sawtooth',
-    bassWave: 'sawtooth',
-    padLevel: 0.036,
-    kicks: [0, 6, 8, 14],
-    snares: [4, 12],
-    bass: [0, 1, 0, 7, 0, 12, 8, 7],
-    bars: [
-      { shift: 0, chord: [0, 1, 7, 12], lead: [[0, 24, 3], [4, 25, 3], [8, 24, 2], [10, 22, 2], [12, 19, 4]] },
-      { shift: 1, chord: [0, 4, 7, 12], lead: [[0, 24, 2], [3, 28, 3], [6, 27, 2], [8, 24, 4], [12, 22, 4]] },
-      { shift: 5, chord: [0, 3, 7, 12], lead: [[0, 27, 3], [4, 25, 2], [6, 24, 2], [8, 22, 4], [12, 24, 4]] },
-      { shift: 7, chord: [0, 5, 10, 12], lead: [[0, 24, 2], [2, 22, 2], [4, 25, 4], [8, 24, 4], [12, 19, 4]] },
-    ],
-    arpScale: [0, 1, 5, 7, 8, 10, 12, 13],
-  },
-];
-
-// --- 8 BESPOKE BOSS SOUNDTRACKS (Plus dynamic +9 BPM Final-Phase Overdrive!) ---
-const BOSS_SCORES = [
-  {
-    bpm: 140,
-    root: 40,
-    bars: [
-      { shift: 0, chord: [0, 7, 12, 15], riff: [[0, 24, 2], [2, 25, 2], [4, 24, 2], [6, 22, 2], [8, 24, 3], [12, 27, 2], [14, 25, 2]] },
-      { shift: 1, chord: [0, 7, 12, 16], riff: [[0, 24, 2], [3, 27, 2], [6, 26, 2], [8, 24, 3], [12, 22, 2], [14, 20, 2]] },
-      { shift: 3, chord: [0, 7, 12, 16], riff: [[0, 24, 2], [2, 26, 2], [4, 28, 3], [8, 26, 2], [10, 24, 2], [12, 22, 4]] },
-      { shift: 1, chord: [0, 7, 11, 15], riff: [[0, 24, 3], [4, 27, 2], [6, 29, 2], [8, 27, 2], [10, 24, 2], [12, 23, 4]] },
-    ],
-    bassPattern: [0, 12, 0, 12, 0, 12, 7, 12, 0, 12, 0, 12, 1, 12, 7, 10],
-    kicks: [0, 4, 8, 10, 12],
-    snares: [4, 12],
-    leadWave: 'sawtooth',
-    arpScale: [0, 1, 3, 7, 8, 10, 12, 15],
-  },
-  {
-    bpm: 126,
-    root: 36,
-    bars: [
-      { shift: 0, chord: [0, 7, 12, 15], riff: [[0, 24, 4], [6, 27, 2], [8, 26, 4], [12, 24, 3]] },
-      { shift: 8, chord: [0, 7, 12, 16], riff: [[0, 24, 4], [6, 23, 2], [8, 24, 4], [12, 28, 4]] },
-      { shift: 5, chord: [0, 7, 12, 15], riff: [[0, 27, 3], [4, 26, 3], [8, 24, 4], [12, 22, 4]] },
-      { shift: 7, chord: [0, 7, 11, 14], riff: [[0, 26, 4], [4, 23, 3], [8, 26, 3], [12, 29, 4]] },
-    ],
-    bassPattern: [0, 0, 12, 0, 0, 7, 0, 10, 0, 0, 12, 0, 3, 0, 7, 10],
-    kicks: [0, 3, 6, 8, 11, 14],
-    snares: [4, 12],
-    leadWave: 'square',
-    arpScale: [0, 3, 5, 7, 10, 12, 15],
-  },
-  {
-    bpm: 148,
-    root: 42,
-    bars: [
-      { shift: 0, chord: [0, 7, 12, 15], riff: [[0, 27, 2], [2, 29, 2], [4, 31, 3], [8, 29, 2], [10, 27, 2], [12, 24, 4]] },
-      { shift: 8, chord: [0, 7, 12, 16], riff: [[0, 28, 2], [2, 31, 2], [4, 33, 3], [8, 31, 2], [10, 28, 2], [12, 26, 4]] },
-      { shift: 10, chord: [0, 7, 12, 16], riff: [[0, 26, 2], [2, 28, 2], [4, 31, 4], [10, 28, 2], [12, 26, 4]] },
-      { shift: 7, chord: [0, 7, 11, 16], riff: [[0, 28, 3], [4, 31, 3], [8, 35, 4], [12, 31, 4]] },
-    ],
-    bassPattern: [0, 12, 0, 12, 0, 12, 7, 12, 0, 12, 0, 12, 10, 12, 7, 12],
-    kicks: [0, 4, 8, 12],
-    snares: [4, 12],
-    leadWave: 'sawtooth',
-    arpScale: [0, 2, 3, 7, 10, 12, 14, 15],
-  },
-  // Boss 3: Cybernetic Breakbeat Acid Duel (136 BPM D minor)
-  {
-    bpm: 136,
-    root: 38,
-    bars: [
-      { shift: 0, chord: [0, 3, 7, 10], riff: [[0, 24, 2], [3, 27, 2], [6, 31, 2], [8, 30, 2], [10, 27, 2], [12, 24, 4]] },
-      { shift: 5, chord: [0, 3, 7, 10], riff: [[0, 27, 2], [3, 30, 2], [6, 31, 3], [10, 29, 2], [12, 27, 4]] },
-      { shift: 8, chord: [0, 4, 7, 11], riff: [[0, 28, 2], [3, 31, 3], [6, 35, 2], [10, 31, 2], [12, 28, 4]] },
-      { shift: 7, chord: [0, 4, 7, 10], riff: [[0, 28, 2], [2, 31, 2], [4, 34, 2], [6, 31, 2], [8, 36, 4], [12, 34, 4]] },
-    ],
-    bassPattern: [0, 12, 0, 3, 0, 12, 6, 7, 0, 12, 0, 10, 0, 7, 3, 12],
-    kicks: [0, 6, 10, 14],
-    snares: [4, 12],
-    leadWave: 'square',
-    arpScale: [0, 3, 5, 6, 7, 10, 12, 15],
-  },
-  // Boss 4: Hyper-Speed Heroic Arcade Climax (154 BPM G minor)
-  {
-    bpm: 154,
-    root: 43,
-    bars: [
-      { shift: 0, chord: [0, 3, 7, 12], riff: [[0, 24, 2], [2, 27, 2], [4, 31, 2], [6, 36, 4], [10, 34, 2], [12, 31, 4]] },
-      { shift: 10, chord: [0, 4, 7, 12], riff: [[0, 26, 2], [2, 29, 2], [4, 33, 2], [6, 36, 4], [10, 33, 2], [12, 29, 4]] },
-      { shift: 8, chord: [0, 4, 7, 12], riff: [[0, 28, 2], [2, 31, 2], [4, 36, 4], [8, 35, 2], [10, 31, 2], [12, 28, 4]] },
-      { shift: 7, chord: [0, 4, 7, 11], riff: [[0, 28, 2], [2, 31, 2], [4, 35, 2], [6, 38, 4], [10, 35, 2], [12, 31, 4]] },
-    ],
-    bassPattern: [0, 12, 0, 12, 7, 12, 0, 12, 3, 12, 5, 12, 7, 12, 10, 12],
-    kicks: [0, 4, 8, 12],
-    snares: [4, 12],
-    leadWave: 'sawtooth',
-    arpScale: [0, 3, 7, 10, 12, 15, 17, 19],
-  },
-  // Boss 5: Cosmic Cathedral Singularity (132 BPM B minor)
-  {
-    bpm: 132,
-    root: 47,
-    bars: [
-      { shift: 0, chord: [0, 3, 7, 11, 14], riff: [[0, 24, 4], [4, 23, 2], [6, 19, 2], [8, 24, 4], [12, 27, 4]] },
-      { shift: 8, chord: [0, 4, 7, 11, 16], riff: [[0, 28, 4], [4, 27, 2], [6, 23, 2], [8, 28, 4], [12, 31, 4]] },
-      { shift: 5, chord: [0, 3, 7, 12, 15], riff: [[0, 27, 3], [4, 26, 3], [8, 24, 4], [12, 23, 4]] },
-      { shift: 7, chord: [0, 4, 7, 10, 16], riff: [[0, 28, 2], [2, 31, 2], [4, 34, 4], [8, 35, 4], [12, 31, 4]] },
-    ],
-    bassPattern: [0, 0, 12, 0, 7, 0, 12, 0, 3, 0, 12, 0, 7, 10, 11, 12],
-    kicks: [0, 3, 6, 8, 12, 14],
-    snares: [4, 12],
-    leadWave: 'sawtooth',
-    arpScale: [0, 3, 7, 8, 11, 12, 15, 19],
-  },
-  // Boss 6: Twin-Lead Phrygian Synth-Metal (146 BPM A Phrygian)
-  {
-    bpm: 146,
-    root: 45,
-    bars: [
-      { shift: 0, chord: [0, 7, 12, 13], riff: [[0, 24, 2], [2, 25, 2], [4, 28, 2], [6, 25, 2], [8, 24, 2], [10, 22, 2], [12, 19, 4]] },
-      { shift: 1, chord: [0, 7, 12, 16], riff: [[0, 24, 2], [2, 28, 2], [4, 31, 3], [8, 28, 2], [10, 24, 2], [12, 22, 4]] },
-      { shift: 5, chord: [0, 7, 12, 15], riff: [[0, 27, 2], [2, 29, 2], [4, 31, 3], [8, 29, 2], [10, 27, 2], [12, 24, 4]] },
-      { shift: 7, chord: [0, 5, 10, 12], riff: [[0, 24, 2], [2, 27, 2], [4, 29, 4], [8, 31, 4], [12, 28, 4]] },
-    ],
-    bassPattern: [0, 0, 12, 0, 1, 0, 12, 0, 0, 0, 7, 0, 10, 12, 7, 1],
-    kicks: [0, 2, 4, 8, 10, 12],
-    snares: [4, 12],
-    leadWave: 'sawtooth',
-    arpScale: [0, 1, 4, 5, 7, 8, 10, 12],
-  },
-  // Boss 7: Cyber-Orchestral Sovereign Finale (138 BPM F minor)
-  {
-    bpm: 138,
-    root: 41,
-    bars: [
-      { shift: 0, chord: [0, 3, 7, 12, 15], riff: [[0, 24, 3], [3, 27, 3], [6, 31, 2], [8, 36, 4], [12, 34, 4]] },
-      { shift: 8, chord: [0, 4, 7, 11, 16], riff: [[0, 28, 3], [3, 31, 3], [6, 35, 2], [8, 36, 4], [12, 31, 4]] },
-      { shift: 10, chord: [0, 4, 7, 12, 14], riff: [[0, 26, 3], [4, 29, 3], [8, 33, 4], [12, 31, 4]] },
-      { shift: 7, chord: [0, 4, 7, 10, 16], riff: [[0, 28, 2], [2, 31, 2], [4, 34, 2], [6, 36, 2], [8, 39, 4], [12, 36, 4]] },
-    ],
-    bassPattern: [0, 12, 0, 12, 7, 12, 3, 12, 0, 12, 5, 12, 7, 12, 10, 12],
-    kicks: [0, 4, 8, 10, 12, 14],
-    snares: [4, 12],
-    leadWave: 'square',
-    arpScale: [0, 3, 7, 10, 12, 14, 15, 19],
-  },
-];
+function shuffleIndices(length, seed) {
+  let s = (Math.floor(seed) * 2654435761) >>> 0;
+  const arr = Array.from({ length }, (_, i) => i);
+  for (let i = length - 1; i > 0; i--) {
+    s = (Math.imul(s, 1664525) + 1013904223) >>> 0;
+    const j = Math.floor(((s >>> 0) / 4294967296) * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
+}
 
 function createImpulseResponse(ctx, duration = 1.65, decay = 2.8) {
   const length = Math.floor(ctx.sampleRate * duration);
@@ -414,6 +55,12 @@ export function createFlightAudio() {
     nextBeat = 0,
     wave = 1,
     sector = 0,
+    waveOrder = Array.from({ length: SECTOR_SCORES.length }, (_, i) => i),
+    bossOrder = Array.from({ length: BOSS_SCORES.length }, (_, i) => i),
+    manualTrackOffset = 0,
+    manualBossOffset = 0,
+    ambientSuiteIndex = 0,
+    inRunTrack = false,
     intensity = 0,
     bossSpec = null,
     bossRank = 0,
@@ -638,6 +285,113 @@ export function createFlightAudio() {
     src.stop(t + dur + 0.02);
   }
 
+  function playClap(t, level = 0.14, pan = 0) {
+    if (!session || !ctx || musicMuted || musicVolume <= 0) return;
+    [0, 0.011, 0.022].forEach((off, idx) => {
+      const src = ctx.createBufferSource();
+      src.buffer = noise;
+      src.loop = true;
+      const bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(1650 + idx * 240, t + off);
+      bp.Q.value = 1.4;
+      const env = ctx.createGain();
+      const dur = idx === 2 ? 0.12 : 0.032;
+      env.gain.setValueAtTime(0.0001, t + off);
+      env.gain.exponentialRampToValueAtTime(level * (idx === 2 ? 1 : 0.65), t + off + 0.002);
+      env.gain.exponentialRampToValueAtTime(0.0001, t + off + dur);
+      const panner = ctx.createStereoPanner();
+      panner.pan.value = pan;
+      src.connect(bp).connect(env).connect(panner).connect(session.musicBus);
+      if (idx === 2 && session.reverbSend) {
+        const rev = ctx.createGain();
+        rev.gain.value = 0.34;
+        panner.connect(rev).connect(session.reverbSend);
+      }
+      src.onended = () => {
+        src.disconnect();
+        bp.disconnect();
+        env.disconnect();
+        panner.disconnect();
+      };
+      src.start(t + off);
+      src.stop(t + off + dur + 0.02);
+    });
+  }
+
+  function playCrash(t, level = 0.095) {
+    if (!session || !ctx || musicMuted || musicVolume <= 0) return;
+    const src = ctx.createBufferSource();
+    src.buffer = noise;
+    src.loop = true;
+    const hp = ctx.createBiquadFilter();
+    hp.type = 'highpass';
+    hp.frequency.setValueAtTime(5200, t);
+    const env = ctx.createGain();
+    env.gain.setValueAtTime(0.0001, t);
+    env.gain.exponentialRampToValueAtTime(level, t + 0.006);
+    env.gain.exponentialRampToValueAtTime(0.0001, t + 0.65);
+    src.connect(hp).connect(env).connect(session.musicBus);
+    if (session.reverbSend) {
+      const rev = ctx.createGain();
+      rev.gain.value = 0.48;
+      env.connect(rev).connect(session.reverbSend);
+    }
+    src.onended = () => {
+      src.disconnect();
+      hp.disconnect();
+      env.disconnect();
+    };
+    src.start(t);
+    src.stop(t + 0.7);
+  }
+
+  // Crystalline FM Bell / Harpsichord Pluck voice (gives Baroque, Trance, Cryo, Outrun & DnB rich sparkle!)
+  function playFmBell({ t, len, freq, level = 0.075, ratio = 2.0, modDepth = 1.6, pan = 0, reverb = 0.42, delay = 0.34 }) {
+    if (!session || !ctx || musicMuted || musicVolume <= 0) return;
+    const car = ctx.createOscillator();
+    const mod = ctx.createOscillator();
+    const modGain = ctx.createGain();
+    const env = ctx.createGain();
+    const panner = ctx.createStereoPanner();
+    car.type = 'sine';
+    mod.type = 'sine';
+    car.frequency.setValueAtTime(Math.max(40, freq), t);
+    mod.frequency.setValueAtTime(Math.max(40, freq * ratio), t);
+    modGain.gain.setValueAtTime(freq * modDepth, t);
+    modGain.gain.exponentialRampToValueAtTime(1, t + Math.min(len, 0.28));
+    env.gain.setValueAtTime(0.0001, t);
+    env.gain.exponentialRampToValueAtTime(Math.max(0.0002, level), t + 0.003);
+    env.gain.exponentialRampToValueAtTime(0.0001, t + len);
+    panner.pan.value = Math.max(-0.9, Math.min(0.9, pan));
+    mod.connect(modGain).connect(car.frequency);
+    car.connect(env).connect(panner).connect(session.musicBus);
+    const extra = [];
+    if (reverb > 0 && session.reverbSend) {
+      const s = ctx.createGain();
+      s.gain.value = reverb;
+      panner.connect(s).connect(session.reverbSend);
+      extra.push(s);
+    }
+    if (delay > 0 && session.delaySend) {
+      const s = ctx.createGain();
+      s.gain.value = delay;
+      panner.connect(s).connect(session.delaySend);
+      extra.push(s);
+    }
+    car.onended = () => {
+      for (const n of [car, mod, modGain, env, panner, ...extra]) {
+        try {
+          n.disconnect();
+        } catch {}
+      }
+    };
+    car.start(t);
+    mod.start(t);
+    car.stop(t + len + 0.03);
+    mod.stop(t + len + 0.03);
+  }
+
   function sfxVoice(
     t,
     len,
@@ -805,9 +559,15 @@ export function createFlightAudio() {
     }
   }
 
+  function activeSectorSpec() {
+    const idx = waveOrder[(sector + manualTrackOffset) % waveOrder.length];
+    return SECTOR_SCORES[idx] || SECTOR_SCORES[0];
+  }
+
   function arrangeSector(t, step, spec) {
     const barIdx = Math.floor(step / 16) % spec.bars.length;
-    const phrasePos = Math.floor(step / 16) % 8;
+    const phraseLen = spec.bars.length >= 8 ? 8 : 8;
+    const phrasePos = Math.floor(step / 16) % phraseLen;
     const inLift = phrasePos >= 4; // 4-bar verse -> 4-bar lifted chorus!
     const isBuild = phrasePos === 3 || phrasePos === 7;
     const n = step % 16;
@@ -815,93 +575,234 @@ export function createFlightAudio() {
     const stepLen = 60 / spec.bpm / 4;
     const root = spec.root + bar.shift;
     const drive = Math.min(1, intensity + (inLift ? 0.3 : 0));
+    const style = spec.style || 'arcade';
 
-    // 1. Atmospheric dimension synth-chords
-    if (n === 0 || (inLift && n === 10)) {
+    // Crash cymbal on section drops!
+    if (n === 0 && (phrasePos === 0 || phrasePos === 4)) {
+      playCrash(t, style === 'chiptune' ? 0.055 : 0.088);
+    }
+
+    // 1. Style-distinct Chords / Pads / Stabs / Chip-Chords
+    if (style === 'chiptune') {
+      // Pure 8-bit rapid chip-arp chord flutter on 16ths!
+      const chordNote = bar.chord[n % bar.chord.length];
+      synthVoice({
+        t,
+        len: stepLen * 0.82,
+        waveType: 'square',
+        freq: hz(root + 12 + chordNote),
+        level: inLift ? 0.044 : 0.032,
+        attack: 0.002,
+        cutoffStart: 6800,
+        cutoffEnd: 4200,
+        q: 0.8,
+        detune: 0,
+        pan: n % 2 === 0 ? -0.35 : 0.35,
+        reverb: 0.14,
+      });
+    } else if (style === 'funk') {
+      // Bouncy syncopated Future-Funk synth-brass stabs!
+      if ([0, 3, 6, 10, 14].includes(n)) {
+        const stabLen = n === 0 || n === 10 ? stepLen * 2.1 : stepLen * 1.15;
+        bar.chord.forEach((interval, i) => {
+          synthVoice({
+            t,
+            len: stabLen,
+            waveType: 'sawtooth',
+            freq: hz(root + 12 + interval),
+            level: 0.036 * (inLift ? 1.18 : 0.9),
+            attack: 0.008,
+            cutoffStart: 3200 + drive * 900,
+            cutoffEnd: 640,
+            q: 1.6,
+            detune: 8,
+            pan: (i - (bar.chord.length - 1) / 2) * 0.3,
+            reverb: 0.32,
+          });
+        });
+      }
+    } else if (n === 0 || (inLift && n === 10)) {
       const chordLen = inLift ? stepLen * (n === 0 ? 9.5 : 5.5) : stepLen * 15;
+      const padWave = style === 'cryo' || style === 'trance' || style === 'dnb' ? 'triangle' : 'sawtooth';
       bar.chord.forEach((interval, i) => {
         synthVoice({
           t,
           len: chordLen,
-          waveType: spec.id === 'cryo' || spec.id === 'opal' ? 'triangle' : 'sawtooth',
+          waveType: padWave,
           freq: hz(root + 12 + interval),
           level: spec.padLevel * (inLift ? 1.25 : 0.85),
-          attack: spec.id === 'cryo' ? 0.08 : inLift ? 0.02 : 0.11,
-          cutoffStart: (inLift ? 2600 : 1350) + i * 220 + drive * 550,
-          cutoffEnd: 520 + i * 110,
-          q: spec.id === 'rift' ? 2.1 : 1.15,
-          detune: inLift ? 10 : 6,
+          attack: style === 'cryo' || style === 'dnb' ? 0.07 : style === 'baroque' ? 0.015 : inLift ? 0.02 : 0.1,
+          cutoffStart: (inLift ? 2600 : 1400) + i * 220 + drive * 550,
+          cutoffEnd: style === 'baroque' ? 1100 : 520 + i * 110,
+          q: style === 'breakbeat' || style === 'acid' ? 2.1 : 1.15,
+          detune: style === 'darksynth' ? 14 : inLift ? 10 : 6,
           pan: (i - (bar.chord.length - 1) / 2) * 0.34,
-          reverb: spec.id === 'cryo' || spec.id === 'opal' ? 0.56 : 0.4,
+          reverb: style === 'cryo' || style === 'trance' || style === 'dnb' ? 0.56 : 0.4,
         });
       });
     }
 
-    // 2. Signature sector bassline
+    // 2. Signature Genre Bassline (Acid 303 Squelch / DnB Sub-Reese / Chiptune Triangle / Funk Slap / Synth Gallop)
     const bassSlot = Math.floor(n / 2) % spec.bass.length;
-    const bassSemi = spec.bass[bassSlot] + (n % 2 === 1 && spec.id !== 'graveyard' ? 12 : 0);
+    const octaveHop = n % 2 === 1 && style !== 'darksynth' && style !== 'industrial' && style !== 'dnb';
+    const bassSemi = spec.bass[bassSlot] + (octaveHop ? 12 : 0);
     const accent = n % 4 === 0 || n === 14;
-    synthVoice({
-      t,
-      len: stepLen * (n % 2 === 0 ? 1.05 : 0.85),
-      waveType: spec.bassWave,
-      freq: hz(root - 12 + bassSemi),
-      level: accent ? 0.17 : 0.115,
-      attack: 0.003,
-      cutoffStart: (accent ? 1680 : 940) + drive * 640 + (spec.id === 'rift' ? 420 : 0),
-      cutoffEnd: 220,
-      q: spec.id === 'rift' ? 3.2 : 2.1,
-      detune: 5,
-    });
+    if (style === 'acid') {
+      // Organic resonant TB-303 squelch filter sweep!
+      const sweep = 0.5 + 0.5 * Math.sin(step * 0.22 + barIdx);
+      synthVoice({
+        t,
+        len: stepLen * (n % 2 === 0 ? 1.1 : 0.82),
+        waveType: 'sawtooth',
+        freq: hz(root - 12 + bassSemi),
+        level: accent ? 0.18 : 0.13,
+        attack: 0.002,
+        cutoffStart: 720 + sweep * 2600 + (accent ? 900 : 0),
+        cutoffEnd: 240,
+        q: 8.2,
+        detune: 0,
+      });
+    } else if (style === 'dnb') {
+      // Deep punchy DnB Sub + gritty Reese mid layer on main beats
+      if ([0, 3, 6, 10, 12].includes(n)) {
+        synthVoice({
+          t,
+          len: stepLen * (n === 0 ? 3.2 : 2.1),
+          waveType: 'sine',
+          freq: hz(root - 12 + spec.bass[bassSlot]),
+          level: 0.24,
+          attack: 0.004,
+          cutoffStart: 420,
+          cutoffEnd: 160,
+          q: 0.8,
+        });
+        synthVoice({
+          t,
+          len: stepLen * 2.2,
+          waveType: 'sawtooth',
+          freq: hz(root + spec.bass[bassSlot]),
+          level: 0.085,
+          attack: 0.01,
+          cutoffStart: 1200 + drive * 900,
+          cutoffEnd: 280,
+          q: 2.2,
+          detune: 16,
+        });
+      }
+    } else if (style === 'chiptune') {
+      synthVoice({
+        t,
+        len: stepLen * 0.92,
+        waveType: 'triangle',
+        freq: hz(root - 12 + bassSemi),
+        level: 0.22,
+        attack: 0.002,
+        cutoffStart: 3600,
+        cutoffEnd: 1800,
+        q: 0.8,
+        detune: 0,
+      });
+    } else {
+      synthVoice({
+        t,
+        len: stepLen * (n % 2 === 0 ? 1.05 : 0.85),
+        waveType: spec.bassWave,
+        freq: hz(root - 12 + bassSemi),
+        level: accent ? 0.175 : 0.118,
+        attack: 0.003,
+        cutoffStart: (accent ? 1720 : 940) + drive * 640 + (style === 'breakbeat' || style === 'darksynth' ? 460 : 0),
+        cutoffEnd: 220,
+        q: style === 'breakbeat' ? 3.4 : style === 'funk' ? 2.8 : 2.1,
+        detune: style === 'darksynth' ? 14 : 5,
+      });
+    }
 
-    // 3. Sector-specific drums
-    if (spec.kicks.includes(n)) playKick(t, inLift ? 0.45 : 0.38, spec.id === 'graveyard' ? 148 : 164);
-    if (spec.snares.includes(n)) playSnare(t, inLift ? 0.23 : 0.18, spec.id === 'cryo' ? 4200 : 3400);
+    // 3. Genre-Specific Percussion (Kick, Snare, Ghost Snares, Claps, Hats, Builds)
+    if (spec.kicks.includes(n)) {
+      playKick(t, inLift ? 0.46 : 0.39, style === 'darksynth' || style === 'industrial' ? 142 : style === 'dnb' ? 185 : 164);
+    }
+    if (spec.snares.includes(n)) {
+      playSnare(t, inLift ? 0.24 : 0.19, style === 'dnb' ? 4100 : style === 'darksynth' ? 2500 : style === 'cryo' ? 4300 : 3400);
+    }
+    if (spec.ghostSnares && spec.ghostSnares.includes(n)) {
+      playSnare(t, 0.095, 4500);
+    }
+    if (spec.claps && spec.claps.includes(n)) {
+      playClap(t, inLift ? 0.15 : 0.11, n === 4 ? -0.18 : 0.18);
+    }
     if (isBuild && [11, 12, 13, 14, 15].includes(n)) {
       playSnare(t, 0.12 + (n - 11) * 0.032, 3500 + (n - 11) * 200);
     }
-    if (n % 2 === 0 || (inLift && spec.bpm >= 136)) {
-      playHat(t, n % 4 === 2, n % 4 === 2 ? 0.064 : 0.032, n % 4 === 0 ? -0.26 : 0.3);
+    if (style === 'dnb' || n % 2 === 0 || (inLift && spec.bpm >= 134)) {
+      playHat(t, n % 4 === 2, n % 4 === 2 ? 0.062 : 0.03, n % 4 === 0 ? -0.26 : 0.3);
     }
 
-    // 4. Sector lead melody (shifts +12 semitones during lifted chorus for Cryo/Opal/Singularity!)
+    // 4. Genre Lead Melody
     const hit = bar.lead.find(([on]) => on === n);
     if (hit) {
       const [, offset, dur] = hit;
-      const octaveBoost = inLift && (spec.id === 'opal' || spec.id === 'cryo' || spec.id === 'rift') ? 12 : 0;
+      const octaveBoost = inLift && (style === 'trance' || style === 'cryo' || style === 'breakbeat') ? 12 : 0;
+      const freq = hz(root + offset + octaveBoost);
+      if (style === 'baroque' || style === 'cryo') {
+        playFmBell({
+          t,
+          len: stepLen * dur * 1.15,
+          freq,
+          level: inLift ? 0.105 : 0.085,
+          ratio: style === 'baroque' ? 3.0 : 2.0,
+          modDepth: style === 'baroque' ? 2.4 : 1.3,
+          pan: -0.14,
+          reverb: 0.48,
+          delay: 0.4,
+        });
+      }
       synthVoice({
         t,
         len: stepLen * dur * 0.96,
         waveType: spec.leadWave,
-        freq: hz(root + offset + octaveBoost),
-        level: inLift ? 0.11 : 0.088,
-        attack: spec.id === 'cryo' ? 0.004 : 0.008,
-        cutoffStart: (inLift ? 4600 : 3000) + drive * 850,
-        cutoffEnd: 1200,
-        q: spec.id === 'rift' ? 2.2 : 1.5,
-        detune: inLift ? 11 : 7,
+        freq,
+        level: style === 'baroque' ? 0.065 : inLift ? 0.11 : 0.088,
+        attack: style === 'chiptune' || style === 'cryo' ? 0.003 : 0.008,
+        cutoffStart: style === 'chiptune' ? 7400 : style === 'acid' ? 4200 : (inLift ? 4600 : 3000) + drive * 850,
+        cutoffEnd: style === 'chiptune' ? 4800 : 1200,
+        q: style === 'acid' ? 5.2 : style === 'breakbeat' ? 2.2 : 1.5,
+        detune: style === 'chiptune' ? 0 : style === 'darksynth' ? 14 : inLift ? 11 : 7,
         pan: -0.15,
-        reverb: spec.id === 'cryo' ? 0.48 : 0.32,
-        delay: spec.id === 'opal' || spec.id === 'cryo' ? 0.44 : 0.32,
+        reverb: style === 'chiptune' ? 0.16 : style === 'cryo' ? 0.48 : 0.32,
+        delay: style === 'chiptune' ? 0.14 : style === 'trance' || style === 'cryo' || style === 'outrun' ? 0.42 : 0.3,
       });
     }
 
-    // 5. Sparkling counter-arpeggio
-    if ((inLift || drive > 0.3 || spec.id === 'opal' || spec.id === 'singularity') && n % 2 === 1) {
-      const arp = spec.arpScale[(Math.floor(n / 2) + barIdx * 2) % spec.arpScale.length];
-      synthVoice({
-        t,
-        len: stepLen * 1.25,
-        waveType: 'triangle',
-        freq: hz(root + 24 + arp),
-        level: inLift ? 0.065 : 0.044,
-        attack: 0.003,
-        cutoffStart: 4300,
-        cutoffEnd: 1700,
-        pan: n % 4 === 1 ? 0.46 : -0.46,
-        reverb: 0.38,
-        delay: 0.36,
-      });
+    // 5. Sparkling Counter-Arpeggio / FM Harpsichord / Bell Shimmer
+    if ((inLift || drive > 0.25 || style === 'trance' || style === 'baroque' || style === 'dnb' || style === 'outrun') && (style === 'baroque' ? true : n % 2 === 1)) {
+      const arp = spec.arpScale[(Math.floor(style === 'baroque' ? n : n / 2) + barIdx * 2) % spec.arpScale.length];
+      if (style === 'baroque' || style === 'outrun' || style === 'dnb' || style === 'trance') {
+        playFmBell({
+          t,
+          len: stepLen * 1.2,
+          freq: hz(root + 24 + arp),
+          level: style === 'baroque' ? 0.056 : inLift ? 0.058 : 0.04,
+          ratio: style === 'baroque' ? 3.0 : 2.0,
+          modDepth: style === 'baroque' ? 2.6 : 1.2,
+          pan: n % 4 === 1 ? 0.46 : -0.46,
+          reverb: 0.42,
+          delay: 0.36,
+        });
+      } else {
+        synthVoice({
+          t,
+          len: stepLen * 1.25,
+          waveType: style === 'chiptune' ? 'square' : 'triangle',
+          freq: hz(root + 24 + arp),
+          level: inLift ? 0.062 : 0.042,
+          attack: 0.003,
+          cutoffStart: 4300,
+          cutoffEnd: 1700,
+          pan: n % 4 === 1 ? 0.46 : -0.46,
+          reverb: style === 'chiptune' ? 0.14 : 0.38,
+          delay: style === 'chiptune' ? 0.14 : 0.36,
+        });
+      }
     }
   }
 
@@ -909,91 +810,191 @@ export function createFlightAudio() {
     const barIdx = Math.floor(step / 16) % bossSpec.bars.length;
     const n = step % 16;
     const bar = bossSpec.bars[barIdx];
+    const style = bossSpec.style || 'industrial';
     const effectiveBpm = bossSpec.bpm + (bossFinalPhase ? 9 : 0);
     const stepLen = 60 / effectiveBpm / 4;
     const root = bossSpec.root + bar.shift + ((Math.floor((bossRank - 1) / BOSS_SCORES.length) % 4) * 2);
 
-    if (n === 0 || ((bossRank % 2 === 0 || bossFinalPhase) && n === 8)) {
+    if (n === 0 && barIdx === 0) playCrash(t, 0.1);
+
+    // 1. Boss Chords
+    if (style === 'chiptune') {
+      const cn = bar.chord[n % bar.chord.length];
+      synthVoice({
+        t,
+        len: stepLen * 0.8,
+        waveType: 'square',
+        freq: hz(root + 12 + cn),
+        level: bossFinalPhase ? 0.052 : 0.04,
+        attack: 0.002,
+        cutoffStart: 7000,
+        cutoffEnd: 4600,
+        detune: 0,
+        pan: n % 2 ? 0.38 : -0.38,
+        reverb: 0.15,
+      });
+    } else if (n === 0 || ((bossRank % 2 === 0 || bossFinalPhase) && n === 8)) {
       bar.chord.forEach((interval, i) => {
         synthVoice({
           t,
           len: stepLen * 7.5,
-          waveType: 'sawtooth',
+          waveType: style === 'baroque' ? 'triangle' : 'sawtooth',
           freq: hz(root + 12 + interval),
           level: bossFinalPhase ? 0.052 : 0.044,
-          attack: 0.022,
+          attack: style === 'baroque' ? 0.012 : 0.022,
           cutoffStart: (bossFinalPhase ? 3100 : 2400) + i * 240,
-          cutoffEnd: 540,
+          cutoffEnd: style === 'baroque' ? 1100 : 540,
           q: 1.4,
-          detune: bossFinalPhase ? 14 : 11,
+          detune: style === 'darksynth' ? 16 : bossFinalPhase ? 14 : 11,
           pan: (i - 1.5) * 0.35,
           reverb: 0.42,
         });
       });
     }
 
+    // 2. Boss Bassline
     const bassSemi = bossSpec.bassPattern[n];
-    synthVoice({
-      t,
-      len: stepLen * 0.92,
-      waveType: 'sawtooth',
-      freq: hz(root + bassSemi),
-      level: n % 4 === 0 ? 0.2 : 0.145,
-      attack: 0.003,
-      cutoffStart: n % 4 === 0 ? 1950 : 1150,
-      cutoffEnd: 260,
-      q: 2.5,
-      detune: 6,
-    });
-
-    if (bossSpec.kicks.includes(n) || (bossFinalPhase && n === 14)) playKick(t, 0.48, 174);
-    if (bossSpec.snares.includes(n) || (barIdx === 3 && n >= 12)) {
-      playSnare(t, barIdx === 3 && n >= 12 ? 0.16 + (n - 12) * 0.032 : 0.24, 3600);
+    if (style === 'acid') {
+      const sweep = 0.5 + 0.5 * Math.sin(step * 0.28 + barIdx);
+      synthVoice({
+        t,
+        len: stepLen * 0.9,
+        waveType: 'sawtooth',
+        freq: hz(root + bassSemi),
+        level: n % 4 === 0 ? 0.21 : 0.155,
+        attack: 0.002,
+        cutoffStart: 900 + sweep * 3100,
+        cutoffEnd: 260,
+        q: 8.6,
+        detune: 0,
+      });
+    } else if (style === 'dnb') {
+      if ([0, 3, 6, 10, 12].includes(n)) {
+        synthVoice({
+          t,
+          len: stepLen * 2.4,
+          waveType: 'sine',
+          freq: hz(root + bassSemi),
+          level: 0.26,
+          attack: 0.003,
+          cutoffStart: 420,
+          cutoffEnd: 160,
+        });
+        synthVoice({
+          t,
+          len: stepLen * 2.1,
+          waveType: 'sawtooth',
+          freq: hz(root + 12 + bassSemi),
+          level: 0.11,
+          attack: 0.006,
+          cutoffStart: 2200,
+          cutoffEnd: 340,
+          q: 2.6,
+          detune: 18,
+        });
+      }
+    } else {
+      synthVoice({
+        t,
+        len: stepLen * 0.92,
+        waveType: style === 'chiptune' ? 'triangle' : 'sawtooth',
+        freq: hz(root + bassSemi),
+        level: n % 4 === 0 ? 0.2 : 0.145,
+        attack: 0.003,
+        cutoffStart: style === 'chiptune' ? 3800 : n % 4 === 0 ? 1950 : 1150,
+        cutoffEnd: style === 'chiptune' ? 1800 : 260,
+        q: style === 'chiptune' ? 0.8 : 2.5,
+        detune: style === 'chiptune' ? 0 : style === 'darksynth' ? 14 : 6,
+      });
     }
-    if (n % 2 === 0 || bossFinalPhase) {
+
+    // 3. Boss Percussion
+    if (bossSpec.kicks.includes(n) || (bossFinalPhase && n === 14)) {
+      playKick(t, 0.48, style === 'darksynth' ? 146 : style === 'dnb' ? 190 : 174);
+    }
+    if (bossSpec.snares.includes(n) || (barIdx === 3 && n >= 12)) {
+      playSnare(t, barIdx === 3 && n >= 12 ? 0.16 + (n - 12) * 0.032 : 0.24, style === 'dnb' ? 4200 : 3600);
+    }
+    if (bossSpec.ghostSnares && bossSpec.ghostSnares.includes(n)) {
+      playSnare(t, 0.11, 4600);
+    }
+    if (bossSpec.claps && bossSpec.claps.includes(n)) {
+      playClap(t, 0.15, n === 4 ? -0.2 : 0.2);
+    }
+    if (style === 'dnb' || n % 2 === 0 || bossFinalPhase) {
       playHat(t, n === 14, n % 2 === 0 ? 0.055 : 0.034, n % 4 === 0 ? -0.3 : 0.3);
     }
 
+    // 4. Boss Lead Riff
     const hit = bar.riff.find(([on]) => on === n);
     if (hit) {
       const [, offset, dur] = hit;
+      const freq = hz(root + offset);
+      if (style === 'baroque') {
+        playFmBell({
+          t,
+          len: stepLen * dur * 1.15,
+          freq,
+          level: 0.115,
+          ratio: 3.0,
+          modDepth: 2.8,
+          pan: -0.12,
+          reverb: 0.44,
+          delay: 0.36,
+        });
+      }
       synthVoice({
         t,
         len: stepLen * dur * 0.94,
         waveType: bossSpec.leadWave,
-        freq: hz(root + offset),
-        level: bossFinalPhase ? 0.128 : 0.115,
-        attack: 0.008,
-        cutoffStart: bossFinalPhase ? 5200 : 4400,
-        cutoffEnd: 1500,
-        q: 1.8,
-        detune: bossFinalPhase ? 13 : 10,
+        freq,
+        level: style === 'baroque' ? 0.075 : bossFinalPhase ? 0.128 : 0.115,
+        attack: style === 'chiptune' ? 0.003 : 0.008,
+        cutoffStart: style === 'chiptune' ? 7600 : bossFinalPhase ? 5200 : 4400,
+        cutoffEnd: style === 'chiptune' ? 5000 : 1500,
+        q: style === 'acid' ? 5.6 : 1.8,
+        detune: style === 'chiptune' ? 0 : bossFinalPhase ? 13 : 10,
         pan: -0.15,
-        reverb: 0.3,
-        delay: 0.34,
+        reverb: style === 'chiptune' ? 0.16 : 0.3,
+        delay: style === 'chiptune' ? 0.15 : 0.34,
       });
     }
 
-    if (n % 2 === 1 || bossFinalPhase) {
+    // 5. Boss Counter-Arpeggio
+    if (style === 'baroque' || n % 2 === 1 || bossFinalPhase) {
       const note = bossSpec.arpScale[(n + barIdx * 3) % bossSpec.arpScale.length];
-      synthVoice({
-        t,
-        len: stepLen * 1.05,
-        waveType: bossFinalPhase ? 'sawtooth' : 'triangle',
-        freq: hz(root + (bossFinalPhase && n % 2 === 0 ? 36 : 24) + note),
-        level: bossFinalPhase ? 0.058 : 0.052,
-        attack: 0.003,
-        cutoffStart: 4200,
-        cutoffEnd: 1600,
-        pan: n % 4 === 1 ? 0.45 : -0.45,
-        delay: 0.32,
-      });
+      if (style === 'baroque') {
+        playFmBell({
+          t,
+          len: stepLen * 1.1,
+          freq: hz(root + 24 + note),
+          level: 0.06,
+          ratio: 3.0,
+          modDepth: 2.5,
+          pan: n % 4 === 1 ? 0.45 : -0.45,
+          reverb: 0.4,
+          delay: 0.32,
+        });
+      } else {
+        synthVoice({
+          t,
+          len: stepLen * 1.05,
+          waveType: style === 'chiptune' ? 'square' : bossFinalPhase ? 'sawtooth' : 'triangle',
+          freq: hz(root + (bossFinalPhase && n % 2 === 0 ? 36 : 24) + note),
+          level: bossFinalPhase ? 0.058 : 0.052,
+          attack: 0.003,
+          cutoffStart: 4200,
+          cutoffEnd: 1600,
+          pan: n % 4 === 1 ? 0.45 : -0.45,
+          delay: style === 'chiptune' ? 0.14 : 0.32,
+        });
+      }
     }
   }
 
   function currentStepLen() {
     if (bossSpec) return 60 / (bossSpec.bpm + (bossFinalPhase ? 9 : 0)) / 4;
-    const secSpec = SECTOR_SCORES[sector % SECTOR_SCORES.length];
+    const secSpec = activeSectorSpec();
     return 60 / secSpec.bpm / 4;
   }
 
@@ -1004,7 +1005,7 @@ export function createFlightAudio() {
       if (bossSpec) {
         arrangeBoss(nextBeat, beat++);
       } else {
-        const secSpec = SECTOR_SCORES[sector % SECTOR_SCORES.length];
+        const secSpec = activeSectorSpec();
         if (secSpec.useMainAnthem) arrangeMain(nextBeat, beat++);
         else arrangeSector(nextBeat, beat++, secSpec);
       }
@@ -1727,16 +1728,10 @@ export function createFlightAudio() {
     }, 520);
   }
 
-  // Subtle, lush orbital synth-pad ambient drone for Main Menu (starts softly after first user gesture!)
+  // Subtle, lush orbital synth-pad ambient suites for Main Menu (rotates across 3 distinct suites!)
   let ambientTimer = 0;
   let ambientBus = null;
   let ambientStep = 0;
-  const AMBIENT_CHORDS = [
-    [50, 57, 62, 64, 69], // Dm9
-    [46, 53, 58, 62, 69], // Bbmaj7
-    [48, 55, 60, 62, 67], // Csus2
-    [45, 52, 57, 60, 67], // Am7
-  ];
 
   function stopAmbient() {
     clearInterval(ambientTimer);
@@ -1754,7 +1749,8 @@ export function createFlightAudio() {
 
   function playAmbientBar() {
     if (!ambientBus || !ctx || session || !volume || musicMuted || musicVolume <= 0) return;
-    const chord = AMBIENT_CHORDS[ambientStep++ % AMBIENT_CHORDS.length];
+    const suite = AMBIENT_SUITES[ambientSuiteIndex % AMBIENT_SUITES.length];
+    const chord = suite.chords[ambientStep++ % suite.chords.length];
     const t = ctx.currentTime + 0.05;
     chord.forEach((n, i) => {
       sfxVoice(
@@ -1772,7 +1768,7 @@ export function createFlightAudio() {
       );
     });
     // Gentle crystalline orbital arpeggio shimmer over the warm pad!
-    [0, 1.1, 2.2, 3.3].forEach((off, idx) => {
+    [0, 1.05, 2.1, 3.15].forEach((off, idx) => {
       const note = chord[(idx + 2) % chord.length] + 12;
       sfxVoice(t + off + 0.25, 1.25, 'triangle', hz(note), hz(note) * 1.002, 0.085, 0.04, 3200, (idx % 2 ? 0.36 : -0.36), 0, ambientBus);
     });
@@ -1786,16 +1782,31 @@ export function createFlightAudio() {
       }).catch(() => {});
       return;
     }
+    const suite = AMBIENT_SUITES[ambientSuiteIndex % AMBIENT_SUITES.length];
     ambientBus = ctx.createGain();
     ambientBus.gain.setValueAtTime(0.0001, ctx.currentTime);
     ambientBus.gain.exponentialRampToValueAtTime(0.78, ctx.currentTime + 0.85);
     ambientBus.connect(musicMaster);
     playAmbientBar();
-    ambientTimer = setInterval(playAmbientBar, 4400);
+    ambientTimer = setInterval(playAmbientBar, suite.interval || 4400);
+  }
+
+  function applyBossTrack(rank) {
+    if (rank) {
+      const idx = bossOrder[(rank - 1 + manualBossOffset) % bossOrder.length];
+      const base = BOSS_SCORES[idx];
+      bossSpec = {
+        ...base,
+        bpm: Math.min(176, base.bpm + Math.floor((rank - 1) / BOSS_SCORES.length) * 4),
+      };
+    } else {
+      bossSpec = null;
+    }
   }
 
   return {
     start() {
+      inRunTrack = true;
       stopAmbient();
       start();
     },
@@ -1813,6 +1824,51 @@ export function createFlightAudio() {
     uiWeaponPreview,
     overclockOn,
     overclockOff,
+    shuffleRun(seed = Date.now()) {
+      waveOrder = shuffleIndices(SECTOR_SCORES.length, seed * 13 + 7);
+      bossOrder = shuffleIndices(BOSS_SCORES.length, seed * 29 + 19);
+      manualTrackOffset = 0;
+      manualBossOffset = 0;
+      ambientSuiteIndex = (ambientSuiteIndex + 1) % AMBIENT_SUITES.length;
+    },
+    nextTrack() {
+      if (bossSpec) {
+        manualBossOffset++;
+        applyBossTrack(bossRank);
+        beat = 0;
+        if (session && ctx) {
+          session.delayNode.delayTime.setTargetAtTime(currentStepLen() * 3, ctx.currentTime, 0.05);
+        }
+      } else if (session || inRunTrack) {
+        manualTrackOffset++;
+        beat = 0;
+        if (session && ctx) {
+          session.delayNode.delayTime.setTargetAtTime(currentStepLen() * 3, ctx.currentTime, 0.05);
+        }
+      } else {
+        ambientSuiteIndex = (ambientSuiteIndex + 1) % AMBIENT_SUITES.length;
+        ambientStep = 0;
+        if (ambientTimer) {
+          stopAmbient();
+          startAmbient();
+        }
+      }
+      return this.getTrackInfo();
+    },
+    getTrackInfo() {
+      if (bossSpec) {
+        return { title: bossSpec.title, genre: bossSpec.genre, bpm: bossSpec.bpm + (bossFinalPhase ? 9 : 0), kind: 'boss' };
+      }
+      if (session || inRunTrack) {
+        const s = activeSectorSpec();
+        return { title: s.title, genre: s.genre, bpm: s.bpm, kind: 'wave' };
+      }
+      const amb = AMBIENT_SUITES[ambientSuiteIndex % AMBIENT_SUITES.length];
+      return { title: amb.title, genre: 'Orbital Ambient', bpm: 0, kind: 'ambient' };
+    },
+    get catalogSize() {
+      return { waves: SECTOR_SCORES.length, bosses: BOSS_SCORES.length, ambient: AMBIENT_SUITES.length };
+    },
     setWave(value) {
       wave = value;
       const nextTrack = Math.max(0, Math.floor((value || 1) - 1));
@@ -1844,20 +1900,12 @@ export function createFlightAudio() {
       if (playing) stop();
       bossRank = rank || 0;
       bossFinalPhase = false;
-      if (rank) {
-        const base = BOSS_SCORES[(rank - 1) % BOSS_SCORES.length];
-        // Higher procedural boss ranks escalate tempo and transpose key slightly for fresh intensity
-        bossSpec = {
-          ...base,
-          bpm: Math.min(168, base.bpm + Math.floor((rank - 1) / BOSS_SCORES.length) * 5),
-        };
-      } else {
-        bossSpec = null;
-      }
+      applyBossTrack(rank);
       beat = 0;
       if (playing) start();
     },
     rewind() {
+      inRunTrack = false;
       bossRank = 0;
       bossSpec = null;
       bossFinalPhase = false;

@@ -2625,6 +2625,14 @@ dialog::backdrop {
   background: var(--teal);
   box-shadow: inset 0 0 0 1px #dffff9;
 }
+.setting-track-btn {
+  color: var(--teal);
+  box-shadow: inset 0 0 0 1px rgb(121 227 213 / 0.42);
+}
+.setting-track-btn:hover {
+  color: #101b27;
+  background: var(--teal);
+}
 .setting-touch-only {
   display: none;
 }

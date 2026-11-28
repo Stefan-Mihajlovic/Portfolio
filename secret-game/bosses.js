@@ -1,24 +1,27 @@
 // Full procedural multi-chassis flagship generator:
-// 8 dramatically distinct geometric hull archetypes, shuffled randomly every run,
-// paired with procedural palettes, subsystems, movement, volleys, and escalating specials.
+// 12 dramatically distinct aerospace flagship archetypes, shuffled randomly every run,
+// paired with 12 enamel palettes, 9 mechanical subsystems, movement, volleys, and escalating specials.
 import { createEnemy } from './encounters.js';
+import { renderBoss } from './boss-art.js';
 
 const TAU = Math.PI * 2;
 
 const BOSS_PALETTES = [
-  { armor: '#c86652', secondary: '#823f48', trim: '#322b3d', light: '#ffd494', bullet: '#ff8a5c' },
-  { armor: '#6d8ca8', secondary: '#405a78', trim: '#253145', light: '#99f5ea', bullet: '#7ee6ff' },
-  { armor: '#b37aa8', secondary: '#6c4270', trim: '#352645', light: '#ffd4be', bullet: '#e0b3ff' },
-  { armor: '#cc984d', secondary: '#82582c', trim: '#3d2c22', light: '#fff0ad', bullet: '#ffca6b' },
-  { armor: '#5e9e84', secondary: '#346359', trim: '#203838', light: '#b5ffdf', bullet: '#7ef2c2' },
-  { armor: '#cf5a74', secondary: '#82304b', trim: '#3d2030', light: '#ffd0da', bullet: '#ff7fa3' },
-  { armor: '#8478cc', secondary: '#4d448f', trim: '#27244a', light: '#d6d4ff', bullet: '#b0abff' },
-  { armor: '#d47e4c', secondary: '#854534', trim: '#382524', light: '#ffe7a6', bullet: '#ffa863' },
-  { armor: '#d9c27a', secondary: '#8a6b38', trim: '#2e2620', light: '#fff8d4', bullet: '#ffe18c' },
-  { armor: '#4c9e9b', secondary: '#245863', trim: '#162836', light: '#9effef', bullet: '#6ef5e8' },
+  { highlight: '#e69076', armor: '#c86652', secondary: '#7a3946', trim: '#292236', light: '#ffd494', bullet: '#ff8a5c' },
+  { highlight: '#9ab7cf', armor: '#6d8ca8', secondary: '#3d5674', trim: '#1f2b3f', light: '#99f5ea', bullet: '#7ee6ff' },
+  { highlight: '#cfa0c5', armor: '#b37aa8', secondary: '#673d6c', trim: '#2d203e', light: '#ffd4be', bullet: '#e0b3ff' },
+  { highlight: '#e3b86d', armor: '#cc984d', secondary: '#7d5328', trim: '#34251d', light: '#fff0ad', bullet: '#ffca6b' },
+  { highlight: '#85c4a9', armor: '#5e9e84', secondary: '#315e55', trim: '#1a3133', light: '#b5ffdf', bullet: '#7ef2c2' },
+  { highlight: '#e68499', armor: '#cf5a74', secondary: '#7d2c46', trim: '#341a2a', light: '#ffd0da', bullet: '#ff7fa3' },
+  { highlight: '#aca2e6', armor: '#8478cc', secondary: '#483f8a', trim: '#211e42', light: '#d6d4ff', bullet: '#b0abff' },
+  { highlight: '#e8a172', armor: '#d47e4c', secondary: '#804131', trim: '#322020', light: '#ffe7a6', bullet: '#ffa863' },
+  { highlight: '#ebdca0', armor: '#d9c27a', secondary: '#856634', trim: '#28211b', light: '#fff8d4', bullet: '#ffe18c' },
+  { highlight: '#76c4c0', armor: '#4c9e9b', secondary: '#21525e', trim: '#132432', light: '#9effef', bullet: '#6ef5e8' },
+  { highlight: '#d8dee8', armor: '#99a8bd', secondary: '#4d5e78', trim: '#1d2536', light: '#ffbe78', bullet: '#ff9668' },
+  { highlight: '#e06c64', armor: '#b83f46', secondary: '#662030', trim: '#241320', light: '#9bf3f7', bullet: '#ff6e7a' },
 ];
 
-// 10 genuinely distinct flagship chassis archetypes — concise 2-word classes (3 words max with callsign!)
+// 12 genuinely distinct flagship chassis archetypes — concise 2-word classes (3 words max with callsign!)
 const CHASSIS_TYPES = [
   {
     id: 'catamaran',
@@ -63,7 +66,7 @@ const CHASSIS_TYPES = [
   {
     id: 'leviathan',
     label: 'VOID LEVIATHAN',
-    defaultRole: 'pylon',
+    defaultRole: 'tesla',
     phases: 3,
     signature: 'waveCurtain',
     r: 41,
@@ -99,6 +102,22 @@ const CHASSIS_TYPES = [
     phases: 4,
     signature: 'clusterRain',
     r: 44,
+  },
+  {
+    id: 'bastion',
+    label: 'AEGIS FORTRESS',
+    defaultRole: 'flak',
+    phases: 3,
+    signature: 'fortressWall',
+    r: 44,
+  },
+  {
+    id: 'valkyrie',
+    label: 'TEMPEST ACE',
+    defaultRole: 'lance',
+    phases: 3,
+    signature: 'razorCross',
+    r: 40,
   },
 ];
 
@@ -255,6 +274,80 @@ function buildPartsForChassis(chassis, rank, rng) {
     return parts;
   }
 
+  if (chassis.id === 'bastion') {
+    // 2 outer rotary flak batteries + 2 inner forward Tesla arc-coil spires (100% forward-hittable!)
+    for (const side of [-1, 1]) {
+      parts.push({
+        id: `${side < 0 ? 'L' : 'R'}-FLAK`,
+        role: 'flak',
+        side,
+        ox: side * 50,
+        oy: 12,
+        x: 0,
+        y: 0,
+        r: 15,
+        hp: partHp + 3,
+        maxHp: partHp + 3,
+        aimAngle: 0,
+        flash: 0,
+        dead: false,
+      });
+      parts.push({
+        id: `${side < 0 ? 'L' : 'R'}-TESLA`,
+        role: 'tesla',
+        side,
+        ox: side * 26,
+        oy: 28,
+        x: 0,
+        y: 0,
+        r: 14,
+        hp: Math.round(partHp * 0.85),
+        maxHp: Math.round(partHp * 0.85),
+        flash: 0,
+        dead: false,
+      });
+    }
+    return parts;
+  }
+
+  if (chassis.id === 'valkyrie') {
+    // 2 outer wing Rail-Lances + 2 inner forward Rotary Flak Gatlings (100% forward-hittable!)
+    for (const side of [-1, 1]) {
+      parts.push({
+        id: `${side < 0 ? 'L' : 'R'}-LANCE`,
+        role: 'lance',
+        side,
+        ox: side * 48,
+        oy: 14,
+        x: 0,
+        y: 0,
+        r: 15,
+        hp: partHp + 1,
+        maxHp: partHp + 1,
+        aimLock: 0,
+        aimAngle: 0,
+        flash: 0,
+        dead: false,
+      });
+      parts.push({
+        id: `${side < 0 ? 'L' : 'R'}-FLAK`,
+        role: 'flak',
+        side,
+        ox: side * 24,
+        oy: 24,
+        x: 0,
+        y: 0,
+        r: 13,
+        hp: Math.round(partHp * 0.82),
+        maxHp: Math.round(partHp * 0.82),
+        aimAngle: 0,
+        flash: 0,
+        dead: false,
+      });
+    }
+    return parts;
+  }
+
   if (chassis.id === 'catamaran' || chassis.id === 'carrier') {
     // Twin heavy outer hulls + forward-mounted inner mortar/repair pods (all cleanly breakable from below!)
     for (const side of [-1, 1]) {
@@ -269,6 +362,7 @@ function buildPartsForChassis(chassis, rank, rng) {
         r: 16,
         hp: partHp + 3,
         maxHp: partHp + 3,
+        aimAngle: 0,
         flash: 0,
         dead: false,
       });
@@ -359,6 +453,8 @@ export function createBoss(rank, w, runSeed = 1, overclock = false) {
     eclipse: 'center',
     seraph: 'figure8',
     kraken: 'weave',
+    bastion: 'pendulum',
+    valkyrie: 'stalker',
   }[chassis.id] || moveStyles[Math.floor(rng() * moveStyles.length)];
   const volleyStyle = chassis.id;
   // Every boss ALWAYS owns its bespoke signature special as primarySpecial!
@@ -374,6 +470,8 @@ export function createBoss(rank, w, runSeed = 1, overclock = false) {
     eclipse: 'coronaBeam',
     seraph: 'crossBeam',
     kraken: 'clusterRain',
+    bastion: 'teslaStorm',
+    valkyrie: 'afterburnSweep',
   }[chassis.id] || specialPool[0];
 
   const palette = BOSS_PALETTES[palIdx];
@@ -431,6 +529,7 @@ export function createBoss(rank, w, runSeed = 1, overclock = false) {
     beamReverseAt: 0,
     mirages: [],
     carpetLanes: null,
+    razorCross: null,
     overheated: 0,
     ringQueue: 0,
     ringTimer: 0,
@@ -457,6 +556,8 @@ export function getBossPhaseTitle(b) {
     seraph: b.isFinalPhase ? 'REVERSING HALO' : b.phase === 3 ? 'SERAPHIC FEATHERSTORM' : 'X-HALO CATHEDRAL',
     leviathan: b.isFinalPhase ? 'ABYSSAL SURGE' : 'TIDAL SLALOM',
     hive: b.isFinalPhase ? 'BROOD OVERLOAD' : 'HONEYCOMB BARRAGE',
+    bastion: b.isFinalPhase ? 'OVERLOAD TESLA GRID' : 'FORTRESS WALL',
+    valkyrie: b.isFinalPhase ? 'AFTERBURNER OVERDRIVE' : 'RAZOR CROSSFIRE',
   };
   return map[b.chassis] || (b.isFinalPhase ? 'FINAL BAR — ENRAGED!' : 'ARMOR BAR BROKEN');
 }
@@ -631,6 +732,7 @@ export function advanceArmor(b) {
   b.beamReverseAt = 0;
   b.mirages = [];
   b.carpetLanes = null;
+  b.razorCross = null;
   b.overheated = 0;
   b.ringQueue = 0;
   b.launchIn = 0.75;
@@ -678,8 +780,12 @@ export function flyBoss(b, dt, w, h, player, shots, sound, enemies) {
     b.hp = Math.min(b.maxHp, b.hp + dt * repairNodes.length * b.maxHp * 0.011);
   }
 
-  // Active Rail-Lance subsystem lock-on countdowns (tracks player briefly, then freezes lock before firing!)
+  // Smoothly pivot turret, rotary flak, and rail-lance barrels toward player!
   for (const p of liveParts) {
+    if (p.role === 'turret' || p.role === 'flak' || (p.role === 'lance' && !(p.aimLock > 0))) {
+      const desired = Math.max(-0.95, Math.min(0.95, Math.atan2(player.x - p.x, Math.max(70, player.y - p.y))));
+      p.aimAngle = (p.aimAngle || 0) + (desired - (p.aimAngle || 0)) * (1 - Math.exp(-dt * 5.5));
+    }
     if (p.role === 'lance' && p.aimLock > 0) {
       if (p.aimLock > 0.28) {
         const desired = Math.max(-0.9, Math.min(0.9, Math.atan2(player.x - p.x, Math.max(70, player.y - p.y))));
@@ -788,6 +894,36 @@ export function flyBoss(b, dt, w, h, player, shots, sound, enemies) {
       }
     }
     if (cl.t >= cl.warn + 0.45) b.carpetLanes = null;
+  }
+
+  // Valkyrie Razor-Cross converging diagonal sniper corridors!
+  if (b.razorCross) {
+    const rc = b.razorCross;
+    rc.t += dt;
+    if (rc.t >= rc.warn && !rc.fired) {
+      rc.fired = true;
+      sound.effect('dash');
+      const spd = Math.min(420, 335 + b.rank * 10);
+      for (const line of rc.lines) {
+        const dx = line.x2 - line.x1;
+        const dy = line.y2 - line.y1;
+        const len = Math.hypot(dx, dy) || 1;
+        const nx = dx / len;
+        const ny = dy / len;
+        for (let k = 0; k < 4; k++) {
+          shots.push({
+            x: line.x1 + nx * (k * 26),
+            y: line.y1 + ny * (k * 26),
+            r: 4.6,
+            vx: nx * spd,
+            vy: ny * spd,
+            hostile: true,
+            color: '#9bf3f7',
+          });
+        }
+      }
+    }
+    if (rc.t >= rc.warn + 0.34) b.razorCross = null;
   }
 
   if (b.ringQueue > 0) {
@@ -1011,6 +1147,101 @@ export function flyBoss(b, dt, w, h, player, shots, sound, enemies) {
     const useSecondary = b.secondarySpecial && b.phase >= 2 && b.volley % 2 === 0;
     const spec = useSecondary ? b.secondarySpecial : b.primarySpecial;
 
+    if (spec === 'fortressWall') {
+      // Bastion Signature: Twin armored plasma flank curtains with a clean shifting safe gap + center siege mortar!
+      const spd = Math.min(205, 145 + b.rank * 5);
+      const gapCenter = Math.sin(b.volley * 1.1) * 0.36;
+      for (let i = -5; i <= 5; i++) {
+        const a = i * 0.14;
+        if (Math.abs(a - gapCenter) < 0.24) continue;
+        shots.push({
+          x: b.x + Math.sin(a) * 38,
+          y: b.y + 24,
+          r: 4.7,
+          vx: Math.sin(a) * spd,
+          vy: Math.cos(a) * spd,
+          hostile: true,
+          color: '#ffbe78',
+        });
+      }
+      shots.push({
+        x: b.x,
+        y: b.y + 26,
+        r: 7.2,
+        vx: Math.sin(b.aim * 0.5) * 145,
+        vy: Math.cos(b.aim * 0.5) * 145,
+        hostile: true,
+        cluster: true,
+        clusterFuse: 1.2,
+        clusterMaxFuse: 1.2,
+        clusterAngle: b.aim * 0.5,
+        clusterCount: b.isFinalPhase ? 7 : 6,
+        color: '#ff9654',
+      });
+      sound.effect('cluster');
+      b.fireIn = 1.65;
+      return;
+    }
+    if (spec === 'teslaStorm') {
+      // Bastion Phase 2+: Synchronized high-voltage forked arc-bolt lattice from flanks & core!
+      const spd = Math.min(265, 198 + b.rank * 7);
+      const origins = [-44, 0, 44];
+      for (const ox of origins) {
+        const aim = Math.atan2(player.x - (b.x + ox), Math.max(70, player.y - (b.y + 20)));
+        for (const off of [-0.22, 0, 0.22]) {
+          shots.push({
+            x: b.x + ox,
+            y: b.y + 22,
+            r: 4.3,
+            vx: Math.sin(aim + off) * spd,
+            vy: Math.cos(aim + off) * spd,
+            hostile: true,
+            color: '#8cf5ff',
+          });
+        }
+      }
+      sound.effect('dash');
+      b.fireIn = 1.5;
+      return;
+    }
+    if (spec === 'razorCross') {
+      // Valkyrie Signature: Locks 2 (or 3 in final phase) converging diagonal razor corridors onto player!
+      const px = Math.max(40, Math.min(w - 40, player.x));
+      const py = Math.max(b.y + 120, Math.min(h - 40, player.y));
+      const origins = b.isFinalPhase ? [-50, 0, 50] : [-46, 46];
+      const lines = origins.map((ox) => {
+        const sx = b.x + ox;
+        const sy = b.y + 18;
+        const ang = Math.atan2(px - sx, Math.max(60, py - sy));
+        return { x1: sx, y1: sy, x2: sx + Math.sin(ang) * 1100, y2: sy + Math.cos(ang) * 1100 };
+      });
+      b.razorCross = { t: 0, warn: b.isFinalPhase ? 0.72 : 0.88, fired: false, lines };
+      sound.effect('sniperLock');
+      b.fireIn = 1.65;
+      return;
+    }
+    if (spec === 'afterburnSweep') {
+      // Valkyrie Phase 2+: Rapid curving afterburner flare cascade + central ace lance!
+      const spd = Math.min(220, 160 + b.rank * 6);
+      for (const side of [-1, 1]) {
+        for (let i = 0; i < (b.isFinalPhase ? 4 : 3); i++) {
+          const a = side * (0.2 + i * 0.18);
+          shots.push({
+            x: b.x + side * 24,
+            y: b.y + 16,
+            r: 4.4,
+            vx: Math.sin(a) * spd,
+            vy: Math.cos(a) * spd,
+            curveRate: -side * 0.44,
+            hostile: true,
+            color: i % 2 === 0 ? '#ff9668' : '#9bf3f7',
+          });
+        }
+      }
+      sound.effect('volley');
+      b.fireIn = 1.45;
+      return;
+    }
     if (spec === 'mirage') {
       // Monolith Phase 2: Mirage Split — boss blinks & spawns 2 holographic decoy projections firing converging rails!
       const lanes = [0.2, 0.5, 0.8];
@@ -1379,6 +1610,18 @@ export function flyBoss(b, dt, w, h, player, shots, sound, enemies) {
         color: i % 2 === 0 ? '#7ef2e6' : '#c8a6ff',
       });
     }
+  } else if (b.chassis === 'bastion') {
+    // Aegis Fortress: disciplined twin heavy broadsides + staggered center flak
+    for (const side of [-1, 1]) {
+      for (const off of [-0.14, 0, 0.14]) {
+        fire(b.x + side * 38, b.y + 24, off + side * 0.12, velocity * 0.9, '#ffbe78');
+      }
+    }
+    fire(b.x, b.y + 22, b.aim, velocity * 1.12, '#8cf5ff');
+  } else if (b.chassis === 'valkyrie') {
+    // Tempest Ace: high-precision twin ace burst + flanking plasma needles
+    for (const off of [-0.08, 0.08]) fire(b.x, b.y + 26, b.aim + off, velocity * 1.18, '#9bf3f7');
+    for (const side of [-1, 1]) fire(b.x + side * 34, b.y + 16, b.aim + side * 0.24, velocity * 0.98, '#ff8a66');
   } else {
     // Hive Brood: alternating bio-cluster fan + swarm pod hatchlings
     for (let i = -2; i <= 2; i++) fire(b.x, b.y + 18, i * 0.26 + Math.sin(b.volley) * 0.1, velocity * 0.92, '#9effc8');
@@ -1392,7 +1635,14 @@ export function flyBoss(b, dt, w, h, player, shots, sound, enemies) {
     if (activeSub.role === 'turret') fire(activeSub.x, activeSub.y + 12, pAim, velocity * 1.02);
     else if (activeSub.role === 'pylon') fire(activeSub.x, activeSub.y + 10, pAim, velocity * 0.88, '#ffd287');
     else if (activeSub.role === 'prism') fire(activeSub.x, activeSub.y, pAim, velocity * 1.0, b.palette.light);
-    else if (activeSub.role === 'mortar') {
+    else if (activeSub.role === 'tesla') {
+      for (const off of [-0.22, 0, 0.22]) fire(activeSub.x, activeSub.y + 8, pAim + off, velocity * 1.08, '#8cf5ff');
+      sound.effect('dash');
+    } else if (activeSub.role === 'flak') {
+      for (let k = -1; k <= 1; k++) {
+        fire(activeSub.x + k * 5, activeSub.y + 12, pAim + k * 0.16, velocity * (0.94 + Math.abs(k) * 0.08), '#ffd084');
+      }
+    } else if (activeSub.role === 'mortar') {
       const vx = Math.sin(pAim * 0.65) * 145;
       const vy = Math.cos(pAim * 0.65) * 145;
       shots.push({
@@ -1426,783 +1676,6 @@ export function flyBoss(b, dt, w, h, player, shots, sound, enemies) {
   sound.effect('volley');
 }
 
-// --- 8 DISTINCT ARCHITECTURAL CHASSIS RENDERERS ---
-function drawChassisBody(ctx, b, charging) {
-  const { armor, secondary, trim, light } = b.palette;
-  const fill = b.flash > 0 ? '#fff0d4' : armor;
-  const coreFill = b.exposedFor > 0 ? '#98ffdc' : b.flash > 0 ? '#fff5dc' : light;
-  ctx.strokeStyle = '#0c1320';
-  ctx.lineWidth = 3;
-
-  if (b.chassis === 'catamaran') {
-    // Twin massive parallel pontoons linked by glowing reactor bridge
-    ctx.fillStyle = trim;
-    ctx.fillRect(-34, -8, 68, 18);
-    ctx.strokeRect(-34, -8, 68, 18);
-    for (const side of [-1, 1]) {
-      ctx.save();
-      ctx.scale(side, 1);
-      ctx.fillStyle = fill;
-      ctx.beginPath();
-      ctx.moveTo(22, -36);
-      ctx.lineTo(48, -22);
-      ctx.lineTo(52, 26);
-      ctx.lineTo(36, 38);
-      ctx.lineTo(22, 22);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = secondary;
-      ctx.fillRect(28, -20, 14, 34);
-      ctx.fillStyle = light;
-      ctx.fillRect(32, -26, 6, 4);
-      ctx.restore();
-    }
-    ctx.fillStyle = coreFill;
-    ctx.fillRect(-20, -3, 40, 8 + charging * 4);
-  } else if (b.chassis === 'citadel') {
-    // Rotating octagonal orbital ring fortress with glowing eye
-    ctx.save();
-    ctx.rotate(b.age * (0.45 + b.phase * 0.18));
-    ctx.fillStyle = fill;
-    ctx.beginPath();
-    for (let i = 0; i < 8; i++) {
-      const a = (i * TAU) / 8;
-      const rad = i % 2 === 0 ? 44 : 38;
-      if (i === 0) ctx.moveTo(Math.cos(a) * rad, Math.sin(a) * rad);
-      else ctx.lineTo(Math.cos(a) * rad, Math.sin(a) * rad);
-    }
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-
-    ctx.fillStyle = trim;
-    ctx.beginPath();
-    ctx.arc(0, 0, 26, 0, TAU);
-    ctx.fill();
-    ctx.stroke();
-
-    ctx.strokeStyle = light;
-    ctx.lineWidth = 2;
-    for (let i = 0; i < 4; i++) {
-      const a = (i * TAU) / 4;
-      ctx.beginPath();
-      ctx.moveTo(Math.cos(a) * 26, Math.sin(a) * 26);
-      ctx.lineTo(Math.cos(a) * 40, Math.sin(a) * 40);
-      ctx.stroke();
-    }
-    ctx.restore();
-    ctx.fillStyle = coreFill;
-    ctx.beginPath();
-    ctx.arc(0, 0, 10 + charging * 5, 0, TAU);
-    ctx.fill();
-  } else if (b.chassis === 'monolith') {
-    // Brutalist downward-pointing armored triangle dreadnought
-    ctx.fillStyle = fill;
-    ctx.beginPath();
-    ctx.moveTo(0, 44);
-    ctx.lineTo(48, -26);
-    ctx.lineTo(22, -34);
-    ctx.lineTo(0, -24);
-    ctx.lineTo(-22, -34);
-    ctx.lineTo(-48, -26);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-
-    ctx.fillStyle = secondary;
-    ctx.beginPath();
-    ctx.moveTo(0, 28);
-    ctx.lineTo(30, -18);
-    ctx.lineTo(-30, -18);
-    ctx.closePath();
-    ctx.fill();
-
-    ctx.fillStyle = trim;
-    ctx.beginPath();
-    ctx.moveTo(0, 14);
-    ctx.lineTo(15, -10);
-    ctx.lineTo(-15, -10);
-    ctx.closePath();
-    ctx.fill();
-
-    ctx.fillStyle = coreFill;
-    ctx.beginPath();
-    ctx.moveTo(0, 10 + charging * 4);
-    ctx.lineTo(8 + charging * 2, -6);
-    ctx.lineTo(-8 - charging * 2, -6);
-    ctx.closePath();
-    ctx.fill();
-  } else if (b.chassis === 'carrier') {
-    // Broad flat-top battleship flight deck with central command tower
-    ctx.fillStyle = fill;
-    ctx.beginPath();
-    ctx.moveTo(-54, -18);
-    ctx.lineTo(54, -18);
-    ctx.lineTo(58, 12);
-    ctx.lineTo(42, 26);
-    ctx.lineTo(-42, 26);
-    ctx.lineTo(-58, 12);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-
-    // Dual launch runways
-    ctx.fillStyle = trim;
-    ctx.fillRect(-46, -10, 20, 28);
-    ctx.fillRect(26, -10, 20, 28);
-    ctx.fillStyle = light;
-    for (let y = -4; y <= 12; y += 8) {
-      ctx.fillRect(-39, y, 6, 2);
-      ctx.fillRect(33, y, 6, 2);
-    }
-    // Command citadel
-    ctx.fillStyle = secondary;
-    ctx.fillRect(-18, -26, 36, 46);
-    ctx.strokeRect(-18, -26, 36, 46);
-    ctx.fillStyle = coreFill;
-    ctx.fillRect(-10, -4, 20, 10 + charging * 4);
-  } else if (b.chassis === 'leviathan') {
-    // Wide sweeping crescent-horn manta flagship
-    ctx.fillStyle = fill;
-    ctx.beginPath();
-    ctx.moveTo(0, -32);
-    ctx.quadraticCurveTo(38, -28, 56, 20);
-    ctx.quadraticCurveTo(34, 6, 18, 26);
-    ctx.lineTo(0, 16);
-    ctx.lineTo(-18, 26);
-    ctx.quadraticCurveTo(-34, 6, -56, 20);
-    ctx.quadraticCurveTo(-38, -28, 0, -32);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-
-    ctx.fillStyle = secondary;
-    ctx.beginPath();
-    ctx.moveTo(0, -22);
-    ctx.quadraticCurveTo(24, -16, 38, 8);
-    ctx.lineTo(14, 12);
-    ctx.lineTo(0, 4);
-    ctx.lineTo(-14, 12);
-    ctx.lineTo(-38, 8);
-    ctx.quadraticCurveTo(-24, -16, 0, -22);
-    ctx.closePath();
-    ctx.fill();
-
-    ctx.fillStyle = coreFill;
-    ctx.beginPath();
-    ctx.ellipse(0, -6, 11 + charging * 3, 6 + charging * 2, 0, 0, TAU);
-    ctx.fill();
-  } else if (b.chassis === 'hive') {
-    // Hexagonal honeycomb swarm-mother
-    ctx.fillStyle = fill;
-    ctx.beginPath();
-    for (let i = 0; i < 6; i++) {
-      const a = (i * TAU) / 6 - Math.PI / 6;
-      const rad = 42;
-      if (i === 0) ctx.moveTo(Math.cos(a) * rad, Math.sin(a) * rad);
-      else ctx.lineTo(Math.cos(a) * rad, Math.sin(a) * rad);
-    }
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-
-    ctx.fillStyle = secondary;
-    for (let i = 0; i < 6; i++) {
-      const a = (i * TAU) / 6;
-      ctx.beginPath();
-      ctx.arc(Math.cos(a) * 22, Math.sin(a) * 22, 8, 0, TAU);
-      ctx.fill();
-    }
-    ctx.fillStyle = trim;
-    ctx.beginPath();
-    ctx.arc(0, 0, 16, 0, TAU);
-    ctx.fill();
-    ctx.fillStyle = coreFill;
-    ctx.beginPath();
-    ctx.arc(0, 0, 8 + charging * 4, 0, TAU);
-    ctx.fill();
-  } else if (b.chassis === 'seraph') {
-    // Seraphim Halo Cruiser: golden swept angelic wings + rotating sacred ring halo!
-    for (const side of [-1, 1]) {
-      ctx.save();
-      ctx.scale(side, 1);
-      ctx.fillStyle = fill;
-      ctx.beginPath();
-      ctx.moveTo(8, -24);
-      ctx.lineTo(58, -14);
-      ctx.lineTo(48, 2);
-      ctx.lineTo(54, 14);
-      ctx.lineTo(28, 22);
-      ctx.lineTo(10, 12);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = secondary;
-      ctx.beginPath();
-      ctx.moveTo(14, -14);
-      ctx.lineTo(44, -8);
-      ctx.lineTo(34, 8);
-      ctx.lineTo(14, 4);
-      ctx.closePath();
-      ctx.fill();
-      ctx.restore();
-    }
-    ctx.save();
-    ctx.rotate(b.age * (b.isFinalPhase ? 2.4 : 1.1));
-    ctx.strokeStyle = coreFill;
-    ctx.lineWidth = 2.4;
-    ctx.setLineDash([12, 8]);
-    ctx.beginPath();
-    ctx.arc(0, 0, 32, 0, TAU);
-    ctx.stroke();
-    ctx.setLineDash([]);
-    ctx.restore();
-
-    ctx.fillStyle = trim;
-    ctx.beginPath();
-    ctx.moveTo(0, -36);
-    ctx.lineTo(16, -6);
-    ctx.lineTo(10, 34);
-    ctx.lineTo(0, 42);
-    ctx.lineTo(-10, 34);
-    ctx.lineTo(-16, -6);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-    ctx.fillStyle = coreFill;
-    ctx.beginPath();
-    ctx.arc(0, 2, 9 + charging * 4, 0, TAU);
-    ctx.fill();
-  } else if (b.chassis === 'kraken') {
-    // Leviathan Kraken: armored domed cephalopod mantle + glowing optic crown
-    ctx.fillStyle = fill;
-    ctx.beginPath();
-    ctx.moveTo(0, -40);
-    ctx.quadraticCurveTo(44, -32, 42, 14);
-    ctx.lineTo(24, 28);
-    ctx.lineTo(-24, 28);
-    ctx.lineTo(-42, 14);
-    ctx.quadraticCurveTo(-44, -32, 0, -40);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-    ctx.fillStyle = secondary;
-    ctx.beginPath();
-    ctx.ellipse(0, -8, 26, 20, 0, 0, TAU);
-    ctx.fill();
-    ctx.stroke();
-    ctx.fillStyle = trim;
-    ctx.fillRect(-18, 6, 36, 16);
-    ctx.fillStyle = coreFill;
-    for (const ox of [-10, 0, 10]) {
-      ctx.beginPath();
-      ctx.arc(ox, 14, (ox === 0 ? 5.5 : 3.5) + charging * 2, 0, TAU);
-      ctx.fill();
-    }
-  } else if (b.chassis === 'eclipse') {
-    // Spinning solar corona blades around dark obsidian singularity
-    ctx.save();
-    ctx.rotate(-b.age * (0.8 + b.phase * 0.35));
-    ctx.fillStyle = fill;
-    for (let i = 0; i < 6; i++) {
-      ctx.rotate(TAU / 6);
-      ctx.beginPath();
-      ctx.moveTo(16, -6);
-      ctx.lineTo(48, -14);
-      ctx.lineTo(38, 8);
-      ctx.lineTo(16, 6);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-    }
-    ctx.restore();
-
-    ctx.fillStyle = '#0e121e';
-    ctx.strokeStyle = coreFill;
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.arc(0, 0, 22, 0, TAU);
-    ctx.fill();
-    ctx.stroke();
-
-    ctx.fillStyle = coreFill;
-    ctx.beginPath();
-    ctx.arc(0, 0, 6 + charging * 5, 0, TAU);
-    ctx.fill();
-  } else {
-    // Scythe swept-blade hunter
-    for (const side of [-1, 1]) {
-      ctx.save();
-      ctx.scale(side, 1);
-      ctx.fillStyle = fill;
-      ctx.beginPath();
-      ctx.moveTo(5, -20);
-      ctx.lineTo(22, -24);
-      ctx.lineTo(46, -10);
-      ctx.lineTo(54, 18);
-      ctx.lineTo(52, 34);
-      ctx.lineTo(32, 14);
-      ctx.lineTo(14, 10);
-      ctx.lineTo(6, 22);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = secondary;
-      ctx.beginPath();
-      ctx.moveTo(14, -15);
-      ctx.lineTo(38, -6);
-      ctx.lineTo(43, 12);
-      ctx.lineTo(24, 3);
-      ctx.closePath();
-      ctx.fill();
-      ctx.restore();
-    }
-    ctx.fillStyle = trim;
-    ctx.beginPath();
-    ctx.moveTo(0, -32);
-    ctx.lineTo(15, -10);
-    ctx.lineTo(11, 16);
-    ctx.lineTo(0, 30);
-    ctx.lineTo(-11, 16);
-    ctx.lineTo(-15, -10);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-    ctx.fillStyle = coreFill;
-    for (const side of [-1, 1]) {
-      ctx.beginPath();
-      ctx.moveTo(side * 2, -17);
-      ctx.lineTo(side * (9 + charging * 3), -2);
-      ctx.lineTo(side * 2, 18 + charging * 3);
-      ctx.fill();
-    }
-  }
-  if (b.isFinalPhase) {
-    // Final-Phase Enraged Visual: glowing reactor cracks + pulsing heat aura across stripped hull!
-    ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
-    const pulse = 0.65 + 0.35 * Math.sin(b.age * 24);
-    const glow = ctx.createRadialGradient(0, 0, 6, 0, 0, 44);
-    glow.addColorStop(0, `rgba(255, 196, 120, ${0.42 * pulse})`);
-    glow.addColorStop(0.55, `rgba(255, 76, 56, ${0.22 * pulse})`);
-    glow.addColorStop(1, 'rgba(255, 48, 48, 0)');
-    ctx.fillStyle = glow;
-    ctx.beginPath();
-    ctx.arc(0, 0, 44, 0, TAU);
-    ctx.fill();
-    ctx.strokeStyle = `rgba(255, 232, 168, ${0.72 * pulse})`;
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(-22, -12);
-    ctx.lineTo(-6, -2);
-    ctx.lineTo(-16, 16);
-    ctx.moveTo(22, -12);
-    ctx.lineTo(6, -2);
-    ctx.lineTo(18, 14);
-    ctx.stroke();
-    ctx.restore();
-  }
-}
-
 export function drawBoss(ctx, b, w, h) {
-  const { armor, light } = b.palette;
-  const liveParts = aliveBossParts(b);
-  const pylonsUp = hasActivePylons(b);
-
-  ctx.save();
-  ctx.translate(b.x, b.y);
-
-  // Monolith Phase-Blink destination telegraph!
-  if (b.blink) {
-    const tx = b.blink.toX - b.x;
-    const ty = b.blink.toY - b.y;
-    const p = Math.min(1, b.blink.time / 0.62);
-    ctx.save();
-    ctx.strokeStyle = `rgba(176, 152, 255, ${0.4 + p * 0.6})`;
-    ctx.lineWidth = 2;
-    ctx.setLineDash([8, 6]);
-    ctx.beginPath();
-    ctx.moveTo(0, 0);
-    ctx.lineTo(tx, ty);
-    ctx.stroke();
-    ctx.setLineDash([]);
-    ctx.beginPath();
-    ctx.arc(tx, ty, b.r * (1.2 - p * 0.35), 0, TAU);
-    ctx.stroke();
-    ctx.restore();
-  }
-
-  // Eclipse Singularity Gravity Well aura!
-  if (b.gravityWarn > 0 || b.gravityActive > 0) {
-    const active = b.gravityActive > 0;
-    const rad = active ? 220 : 120 + (1 - b.gravityWarn / 0.85) * 90;
-    ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
-    const g = ctx.createRadialGradient(0, 0, 14, 0, 0, rad);
-    g.addColorStop(0, active ? 'rgba(255, 162, 92, 0.34)' : 'rgba(200, 140, 255, 0.22)');
-    g.addColorStop(0.55, active ? 'rgba(170, 72, 224, 0.16)' : 'rgba(130, 80, 200, 0.08)');
-    g.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = g;
-    ctx.beginPath();
-    ctx.arc(0, 0, rad, 0, TAU);
-    ctx.fill();
-    ctx.rotate(-b.age * (active ? 3.8 : 1.8));
-    ctx.strokeStyle = active ? 'rgba(255, 210, 138, 0.55)' : 'rgba(216, 178, 255, 0.4)';
-    ctx.lineWidth = 1.6;
-    ctx.setLineDash([16, 14]);
-    ctx.beginPath();
-    ctx.arc(0, 0, rad * 0.68, 0, TAU);
-    ctx.stroke();
-    ctx.setLineDash([]);
-    ctx.restore();
-  }
-
-  // Carrier Carpet-Bomb vertical danger lanes telegraph!
-  if (b.carpetLanes) {
-    const cl = b.carpetLanes;
-    const p = Math.min(1, cl.t / cl.warn);
-    const colW = w / cl.cols;
-    ctx.save();
-    ctx.translate(-b.x, -b.y);
-    for (let i = 0; i < cl.cols; i++) {
-      if (cl.safeCols.includes(i)) continue;
-      const lx = i * colW;
-      ctx.fillStyle = `rgba(255, 132, 64, ${0.06 + p * 0.16})`;
-      ctx.fillRect(lx + 4, b.y + 16, colW - 8, h - b.y);
-      ctx.strokeStyle = `rgba(255, 186, 98, ${0.28 + p * 0.56})`;
-      ctx.lineWidth = 1.5;
-      ctx.setLineDash([8, 8]);
-      ctx.beginPath();
-      ctx.moveTo(lx + colW / 2, b.y + 16);
-      ctx.lineTo(lx + colW / 2, h);
-      ctx.stroke();
-      ctx.setLineDash([]);
-    }
-    ctx.restore();
-  }
-
-  // Monolith Holographic Mirage Clones!
-  if (b.mirages && b.mirages.length > 0) {
-    for (const m of b.mirages) {
-      const alpha = m.fired ? Math.max(0, 1 - (m.t - 0.95) / 0.4) : 0.45 + 0.25 * Math.sin(b.age * 32);
-      ctx.save();
-      ctx.translate(m.x - b.x, m.y - b.y);
-      if (!m.fired) {
-        const p = Math.min(1, m.t / 0.95);
-        ctx.strokeStyle = `rgba(214, 158, 255, ${0.35 + p * 0.6})`;
-        ctx.lineWidth = 1.4 + p * 1.4;
-        ctx.setLineDash([7, 6]);
-        ctx.beginPath();
-        ctx.moveTo(0, 20);
-        ctx.lineTo(0, h);
-        ctx.stroke();
-        ctx.setLineDash([]);
-      }
-      ctx.globalAlpha = alpha * 0.72;
-      ctx.scale(b.scale * 0.92, b.scale * 0.92);
-      drawChassisBody(ctx, b, 0.7);
-      ctx.restore();
-    }
-  }
-
-  // Dive / Scythe Blade Slash-Corridor telegraph!
-  if (b.dive && b.dive.time < (b.isFinalPhase ? 0.56 : 0.74)) {
-    const tx = b.dive.toX * w - b.x;
-    const ty = b.dive.toY * h - b.y;
-    const maxT = b.isFinalPhase ? 0.56 : 0.74;
-    const p = Math.min(1, b.dive.time / maxT);
-    ctx.save();
-    if (b.chassis === 'scythe') {
-      const ang = Math.atan2(ty, tx);
-      const len = Math.hypot(tx, ty);
-      ctx.save();
-      ctx.rotate(ang);
-      ctx.fillStyle = `rgba(255, 72, 92, ${0.12 + p * 0.22})`;
-      ctx.fillRect(0, -b.r * 0.85, len, b.r * 1.7);
-      ctx.strokeStyle = `rgba(255, 166, 138, ${0.45 + p * 0.5})`;
-      ctx.lineWidth = 1.6;
-      ctx.strokeRect(0, -b.r * 0.85, len, b.r * 1.7);
-      ctx.restore();
-    }
-    ctx.strokeStyle = '#ffbc91';
-    ctx.lineWidth = 1.6;
-    ctx.setLineDash([7, 7]);
-    ctx.beginPath();
-    ctx.moveTo(0, 0);
-    ctx.lineTo(tx, ty);
-    ctx.stroke();
-    ctx.setLineDash([]);
-    ctx.beginPath();
-    ctx.arc(tx, ty, 12 + 20 * (1 - p), 0, TAU);
-    ctx.stroke();
-    ctx.restore();
-  }
-
-  // Full-horizon sweeping thermal beams (Single, Twin Scissor, Seraph 4-way X-Cross Halo, OR Eclipse 3-Spoke Solar Corona!)
-  if (b.beamWarn > 0 || b.beamActive > 0) {
-    const beamLen = Math.hypot(w, h) + 140;
-    const angles = b.crossBeam
-      ? [
-          b.beamAngle || 0,
-          (b.beamAngle || 0) + Math.PI / 2,
-          (b.beamAngle || 0) + Math.PI,
-          (b.beamAngle || 0) + (Math.PI * 3) / 2,
-        ]
-      : b.coronaBeam
-        ? [
-            b.beamAngle || 0,
-            (b.beamAngle || 0) + TAU / 3,
-            (b.beamAngle || 0) + (TAU * 2) / 3,
-          ]
-        : b.twinBeam
-          ? [-(b.beamSpread || 0.35), b.beamSpread || 0.35]
-          : [b.beamAngle || 0];
-    for (const ang of angles) {
-      ctx.save();
-      ctx.rotate(ang);
-      if (b.beamActive > 0) {
-        const pulse = 0.84 + 0.16 * Math.sin(b.age * 48);
-        ctx.globalCompositeOperation = 'lighter';
-        ctx.fillStyle =
-          b.crossBeam || b.coronaBeam ? 'rgba(255, 214, 108, 0.28)' : 'rgba(220, 146, 255, 0.26)';
-        ctx.fillRect(-18 * pulse, 18, 36 * pulse, beamLen);
-        ctx.fillStyle =
-          b.crossBeam || b.coronaBeam ? 'rgba(255, 240, 182, 0.8)' : 'rgba(246, 210, 255, 0.76)';
-        ctx.fillRect(-7 * pulse, 18, 14 * pulse, beamLen);
-        ctx.fillStyle = '#fff9f2';
-        ctx.fillRect(-2.6, 18, 5.2, beamLen);
-        ctx.globalCompositeOperation = 'source-over';
-      } else {
-        const p = 1 - b.beamWarn / 1.05;
-        ctx.strokeStyle =
-          b.crossBeam || b.coronaBeam
-            ? `rgba(255, 224, 138, ${0.32 + p * 0.65})`
-            : `rgba(232, 180, 255, ${0.3 + p * 0.65})`;
-        ctx.lineWidth = 1.2 + p * 2.6;
-        ctx.setLineDash([10, 8]);
-        ctx.beginPath();
-        ctx.moveTo(0, 18);
-        ctx.lineTo(0, beamLen);
-        ctx.stroke();
-        ctx.setLineDash([]);
-      }
-      ctx.restore();
-    }
-    // Curved sweep-direction telegraph arc so player clearly reads horizontal/rotational sweep direction!
-    if (b.beamWarn > 0 && !b.crossBeam && !b.coronaBeam) {
-      const p = 1 - b.beamWarn / 1.05;
-      ctx.save();
-      ctx.strokeStyle = `rgba(255, 210, 140, ${0.3 + p * 0.55})`;
-      ctx.lineWidth = 2;
-      if (b.twinBeam) {
-        const sp = b.beamSpread || 0.35;
-        const dir = Math.sign(b.beamSweep || 1);
-        for (const s of [-1, 1]) {
-          const a0 = Math.PI / 2 - s * sp;
-          const a1 = a0 - s * dir * 0.42;
-          ctx.beginPath();
-          ctx.arc(0, 0, b.r + 24, Math.min(a0, a1), Math.max(a0, a1));
-          ctx.stroke();
-        }
-      } else {
-        const a0 = Math.PI / 2 - (b.beamAngle || 0);
-        const a1 = a0 - Math.sign(b.beamSweep || 1) * 0.55;
-        ctx.beginPath();
-        ctx.arc(0, 0, b.r + 26, Math.min(a0, a1), Math.max(a0, a1));
-        ctx.stroke();
-      }
-      ctx.restore();
-    }
-  }
-
-  // Shield pylon barrier
-  if (pylonsUp && b.entering <= 0) {
-    ctx.save();
-    ctx.strokeStyle = 'rgba(136, 232, 220, 0.44)';
-    ctx.lineWidth = 2.2;
-    ctx.beginPath();
-    ctx.arc(0, 0, b.r + 12, 0.14, Math.PI - 0.14);
-    ctx.stroke();
-    for (const p of liveParts) {
-      if (p.role !== 'pylon') continue;
-      ctx.strokeStyle = 'rgba(136, 232, 220, 0.35)';
-      ctx.lineWidth = 1.2;
-      ctx.beginPath();
-      ctx.moveTo(0, 0);
-      ctx.lineTo(p.x - b.x, p.y - b.y);
-      ctx.stroke();
-    }
-    ctx.restore();
-  }
-
-  const charging = Math.max(0, 1 - b.fireIn / 0.55);
-  ctx.save();
-  ctx.scale(b.scale, b.scale);
-  drawChassisBody(ctx, b, charging);
-
-  if (b.exposedFor > 0 || b.overheated > 0) {
-    ctx.save();
-    ctx.strokeStyle = b.overheated > 0 ? 'rgba(255, 198, 112, 0.85)' : 'rgba(152, 255, 220, 0.78)';
-    ctx.lineWidth = 1.8;
-    ctx.beginPath();
-    ctx.arc(0, 0, 42 + Math.sin(b.age * 16) * 2, 0, TAU);
-    ctx.stroke();
-    ctx.fillStyle = b.overheated > 0 ? '#ffe49e' : '#b6ffe9';
-    ctx.textAlign = 'center';
-    ctx.font = '700 9px ui-monospace, monospace';
-    ctx.fillText(b.overheated > 0 ? 'OVERHEATED — PUNISH ×2' : 'CORE EXPOSED ×2', 0, -44);
-    ctx.restore();
-  }
-  ctx.restore();
-  ctx.restore();
-
-  // Boss Laser Tethers (Wing Pod tether OR Citadel rotating Laser Ring Cage!)
-  const tethers = getBossLaserTethers(b);
-  for (const seg of tethers) {
-    ctx.save();
-    const pulse = 0.78 + 0.22 * Math.sin(b.age * 36);
-    ctx.globalCompositeOperation = 'lighter';
-    ctx.strokeStyle = seg.color === '#9bf3f7' ? 'rgba(121, 227, 213, 0.36)' : 'rgba(255, 92, 148, 0.36)';
-    ctx.lineWidth = 10 * pulse;
-    ctx.beginPath();
-    ctx.moveTo(seg.x1, seg.y1);
-    ctx.lineTo(seg.x2, seg.y2);
-    ctx.stroke();
-    ctx.strokeStyle = seg.color === '#9bf3f7' ? '#d4fff8' : '#ffbbe0';
-    ctx.lineWidth = 2.6;
-    ctx.beginPath();
-    ctx.moveTo(seg.x1, seg.y1);
-    ctx.lineTo(seg.x2, seg.y2);
-    ctx.stroke();
-    ctx.restore();
-  }
-
-  // Kraken articulated tentacle arm joints + Repair Node emerald regen beams
-  for (const p of liveParts) {
-    if (p.tentacle) {
-      ctx.save();
-      ctx.strokeStyle = '#0c1320';
-      ctx.lineWidth = 10;
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.moveTo(b.x + p.baseOx * 0.7 * b.scale, b.y + p.baseOy * 0.7 * b.scale);
-      ctx.quadraticCurveTo(p.midX ?? p.x, p.midY ?? p.y, p.x, p.y);
-      ctx.stroke();
-      ctx.strokeStyle = b.palette.secondary;
-      ctx.lineWidth = 5.5;
-      ctx.stroke();
-      ctx.restore();
-    }
-    if (p.role === 'repair') {
-      ctx.save();
-      const pulse = 0.65 + 0.35 * Math.sin(b.age * 14);
-      ctx.strokeStyle = `rgba(110, 255, 178, ${0.42 * pulse})`;
-      ctx.lineWidth = 3.2;
-      ctx.setLineDash([5, 5]);
-      ctx.beginPath();
-      ctx.moveTo(p.x, p.y);
-      ctx.lineTo(b.x, b.y);
-      ctx.stroke();
-      ctx.setLineDash([]);
-      ctx.restore();
-    }
-    if (p.role === 'lance' && p.aimLock > 0) {
-      ctx.save();
-      ctx.translate(p.x, p.y);
-      ctx.rotate(-(p.aimAngle || 0));
-      const locked = p.aimLock <= 0.28;
-      ctx.strokeStyle = locked ? 'rgba(255, 72, 88, 0.94)' : 'rgba(255, 110, 118, 0.58)';
-      ctx.lineWidth = locked ? 2.4 : 1.4;
-      if (!locked) ctx.setLineDash([7, 6]);
-      ctx.beginPath();
-      ctx.moveTo(0, 10);
-      ctx.lineTo(0, 1200);
-      ctx.stroke();
-      ctx.setLineDash([]);
-      ctx.restore();
-    }
-  }
-
-  // Destructible subsystems (7 distinct tactical roles!)
-  for (const p of liveParts) {
-    ctx.save();
-    ctx.translate(p.x, p.y);
-    if (p.role === 'prism') {
-      ctx.strokeStyle = light + '44';
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.moveTo(0, 0);
-      ctx.lineTo(b.x - p.x, b.y - p.y);
-      ctx.stroke();
-
-      ctx.rotate(b.age * 2.2);
-      ctx.fillStyle = '#0f1624';
-      ctx.beginPath();
-      ctx.moveTo(0, -14);
-      ctx.lineTo(12, 0);
-      ctx.lineTo(0, 14);
-      ctx.lineTo(-12, 0);
-      ctx.closePath();
-      ctx.fill();
-
-      ctx.fillStyle = p.flash > 0 ? '#fff5dc' : armor;
-      ctx.beginPath();
-      ctx.moveTo(0, -10);
-      ctx.lineTo(8.5, 0);
-      ctx.lineTo(0, 10);
-      ctx.lineTo(-8.5, 0);
-      ctx.closePath();
-      ctx.fill();
-
-      ctx.fillStyle = '#f8ebff';
-      ctx.beginPath();
-      ctx.arc(0, 0, 3, 0, TAU);
-      ctx.fill();
-    } else {
-      ctx.fillStyle = '#0f1624';
-      ctx.strokeStyle =
-        p.flash > 0
-          ? '#fff6de'
-          : p.role === 'repair'
-            ? '#7ef2a8'
-            : p.role === 'lance'
-              ? '#ff6b7a'
-              : p.role === 'mortar'
-                ? '#ffaa54'
-                : light;
-      ctx.lineWidth = 1.8;
-      ctx.beginPath();
-      ctx.arc(0, 0, p.r * 0.76, 0, TAU);
-      ctx.fill();
-      ctx.stroke();
-
-      ctx.fillStyle =
-        p.flash > 0
-          ? '#fff6de'
-          : p.role === 'pylon'
-            ? '#88e8dc'
-            : p.role === 'bay'
-              ? '#ffd98a'
-              : p.role === 'repair'
-                ? '#7ef2a8'
-                : p.role === 'mortar'
-                  ? '#ff9d47'
-                  : p.role === 'lance'
-                    ? '#ff5468'
-                    : '#ffab74';
-      ctx.beginPath();
-      ctx.arc(0, 0, p.r * 0.36, 0, TAU);
-      ctx.fill();
-    }
-
-    if (p.hp < p.maxHp) {
-      const bw = 22;
-      ctx.fillStyle = 'rgba(12, 18, 30, 0.85)';
-      ctx.fillRect(-bw / 2 - 1, -p.r - 8, bw + 2, 4);
-      ctx.fillStyle = '#88e8dc';
-      ctx.fillRect(-bw / 2, -p.r - 7, bw * (p.hp / p.maxHp), 2);
-    }
-    ctx.restore();
-  }
+  renderBoss(ctx, b, w, h, { aliveBossParts, hasActivePylons, getBossLaserTethers });
 }
