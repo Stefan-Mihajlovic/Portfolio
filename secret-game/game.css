@@ -746,20 +746,50 @@ summary {
   height: 18px;
 }
 .vitals i {
+  position: relative;
+  overflow: hidden;
   width: clamp(18px, 2.5vw, 32px);
   height: 15px;
   transform: skew(-16deg);
-  transition:
-    background 0.2s ease,
-    box-shadow 0.2s ease;
 }
 .vitals i.hull-pip {
-  background: linear-gradient(180deg, #ff7d6b, #d93b3b);
+  background: rgb(54 24 28 / 0.62);
+  border: 1px solid rgb(230 92 84 / 0.34);
+}
+.vitals i.hull-pip:not(.spent) {
   box-shadow: 0 0 12px rgb(235 72 64 / 0.42);
 }
 .vitals i.shield-pip {
-  background: linear-gradient(180deg, #b8fff6, #5fd3d6);
+  background: rgb(28 42 56 / 0.62);
+  border: 1px solid rgb(121 227 213 / 0.32);
+}
+.vitals i.shield-pip:not(.spent) {
   box-shadow: 0 0 12px rgb(121 227 213 / 0.42);
+}
+.vitals i::before,
+.forge-vitals-bars i::before {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  transform-origin: left center;
+  transform: scaleX(1);
+}
+.vitals i.hull-pip::before,
+.forge-vitals-bars i.hull-pip::before {
+  background: linear-gradient(180deg, #ff7d6b, #d93b3b);
+}
+.vitals i.shield-pip::before,
+.forge-vitals-bars i.shield-pip::before {
+  background: linear-gradient(180deg, #b8fff6, #5fd3d6);
+}
+.vitals i::after,
+.forge-vitals-bars i::after {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.92), transparent);
+  opacity: 0;
+  pointer-events: none;
 }
 .vitals .vitals-sep {
   width: 2px;
@@ -769,18 +799,117 @@ summary {
   transform: skew(-16deg);
 }
 .vitals.critical i.hull-pip:not(.spent) {
-  background: linear-gradient(180deg, #ffb4a3, #ff3838);
   box-shadow: 0 0 20px rgb(255 64 56 / 0.85);
 }
-.vitals i.hull-pip.spent {
-  background: rgb(54 24 28 / 0.58);
-  border: 1px solid rgb(230 92 84 / 0.28);
+.vitals.critical i.hull-pip:not(.spent)::before {
+  background: linear-gradient(180deg, #ffb4a3, #ff3838);
+}
+.vitals i.spent,
+.forge-vitals-bars i.spent {
   box-shadow: none;
 }
-.vitals i.shield-pip.spent {
-  background: rgb(28 42 56 / 0.6);
-  border: 1px solid rgb(121 227 213 / 0.26);
-  box-shadow: none;
+.vitals i.spent::before,
+.forge-vitals-bars i.spent::before {
+  transform: scaleX(0);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .vitals i.is-filling,
+  .forge-vitals-bars i.is-filling {
+    animation: pip-pop 0.36s cubic-bezier(0.22, 1, 0.36, 1) var(--pip-delay, 0ms) both;
+  }
+  .vitals i.is-filling::before,
+  .forge-vitals-bars i.is-filling::before {
+    animation: pip-charge 0.34s cubic-bezier(0.22, 1, 0.36, 1) var(--pip-delay, 0ms) both;
+  }
+  .vitals i.is-filling::after,
+  .forge-vitals-bars i.is-filling::after {
+    animation: pip-sheen 0.42s ease-out var(--pip-delay, 0ms) both;
+  }
+  .vitals i.is-draining,
+  .forge-vitals-bars i.is-draining {
+    animation: pip-shudder 0.38s ease-out var(--pip-delay, 0ms) both;
+  }
+  .vitals i.is-draining::before,
+  .forge-vitals-bars i.is-draining::before {
+    transform-origin: left center;
+    animation: pip-deplete 0.34s cubic-bezier(0.4, 0, 0.2, 1) var(--pip-delay, 0ms) both;
+  }
+  .vitals i.is-draining::after,
+  .forge-vitals-bars i.is-draining::after {
+    background: #fff4de;
+    animation: pip-break-flash 0.28s ease-out var(--pip-delay, 0ms) both;
+  }
+}
+@keyframes pip-charge {
+  0% {
+    transform: scaleX(0);
+    filter: brightness(1.85);
+  }
+  65% {
+    transform: scaleX(1.04);
+    filter: brightness(1.4);
+  }
+  100% {
+    transform: scaleX(1);
+    filter: brightness(1);
+  }
+}
+@keyframes pip-pop {
+  0% {
+    transform: skew(-16deg) scaleY(0.88);
+  }
+  45% {
+    transform: skew(-16deg) scaleY(1.24);
+  }
+  100% {
+    transform: skew(-16deg) scaleY(1);
+  }
+}
+@keyframes pip-sheen {
+  0% {
+    transform: translateX(-110%);
+    opacity: 0.9;
+  }
+  100% {
+    transform: translateX(120%);
+    opacity: 0;
+  }
+}
+@keyframes pip-deplete {
+  0% {
+    transform: scaleX(1);
+    filter: brightness(2.2);
+  }
+  22% {
+    transform: scaleX(1);
+    filter: brightness(2.2);
+  }
+  100% {
+    transform: scaleX(0);
+    filter: brightness(0.9);
+  }
+}
+@keyframes pip-shudder {
+  0% {
+    transform: skew(-16deg) translateY(0);
+  }
+  20% {
+    transform: skew(-16deg) translateY(-2.5px) scaleY(1.16);
+  }
+  50% {
+    transform: skew(-16deg) translateY(1.5px) scaleY(0.92);
+  }
+  100% {
+    transform: skew(-16deg) translateY(0) scaleY(1);
+  }
+}
+@keyframes pip-break-flash {
+  0% {
+    opacity: 0.95;
+  }
+  100% {
+    opacity: 0;
+  }
 }
 
 /* FRAMELESS RIGHT NOVA + DASH TELEMETRY */
@@ -3481,31 +3610,26 @@ body[data-forge='true'] .forge-hud-top {
   height: 11px;
 }
 .forge-vitals-bars i {
+  position: relative;
+  overflow: hidden;
   flex: 1;
   height: 9px;
   min-width: 12px;
   transform: skew(-16deg);
-  transition:
-    background 0.2s ease,
-    box-shadow 0.2s ease;
 }
 .forge-vitals-bars i.hull-pip {
-  background: linear-gradient(180deg, #ff7d6b, #d93b3b);
+  background: rgb(54 24 28 / 0.62);
+  border: 1px solid rgb(230 92 84 / 0.34);
+}
+.forge-vitals-bars i.hull-pip:not(.spent) {
   box-shadow: 0 0 10px rgb(235 72 64 / 0.45);
 }
-.forge-vitals-bars i.hull-pip.spent {
-  background: rgb(54 24 28 / 0.58);
-  border: 1px solid rgb(230 92 84 / 0.28);
-  box-shadow: none;
-}
 .forge-vitals-bars i.shield-pip {
-  background: linear-gradient(180deg, #b8fff6, #5fd3d6);
-  box-shadow: 0 0 10px rgb(121 227 213 / 0.45);
+  background: rgb(28 42 56 / 0.62);
+  border: 1px solid rgb(121 227 213 / 0.32);
 }
-.forge-vitals-bars i.shield-pip.spent {
-  background: rgb(28 42 56 / 0.6);
-  border: 1px solid rgb(121 227 213 / 0.26);
-  box-shadow: none;
+.forge-vitals-bars i.shield-pip:not(.spent) {
+  box-shadow: 0 0 10px rgb(121 227 213 / 0.45);
 }
 .forge-vitals-bars .vitals-sep {
   width: 2px;

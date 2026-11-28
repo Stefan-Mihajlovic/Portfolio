@@ -597,7 +597,13 @@ let cryoShotTime = 0;
 let aegisOrbCount = 0;
 let playerBlackHole = null;
 let weaponOvercharge = 0;
-const getOverchargeMult = () => 1 + weaponOvercharge * 0.18;
+const getOverchargeMult = () => 1 + weaponOvercharge * 0.11;
+let lastVitalsMaxHull = -1;
+let lastVitalsMaxShields = -1;
+let lastVitalsHull = -1;
+let lastVitalsShields = -1;
+let prevForgeHull = null;
+let prevForgeShields = null;
 let runCoins = 0;
 let missileTimer = 0;
 let weaponHeat = 0;
@@ -2182,9 +2188,9 @@ function dropTacticalCell(x, y, forcedKind = null) {
     if (canDropWeapon && roll < weaponChance) {
       kind = 'weapon';
       weaponDropCooldown = 12 + weaponLevel * 3.5;
-    } else if (canDropDmg && roll < 0.22) {
+    } else if (canDropDmg && roll < 0.11) {
       kind = 'dmg';
-      weaponDropCooldown = 10;
+      weaponDropCooldown = 34;
     } else if (roll < 0.56) {
       // Creative arcade power-up drops! (Wingman Drone, Tesla Arc, Ricochet, Cryo, Aegis Orbs, Singularity Bomb)
       kind = pickCreativeDrop(Math.random());
@@ -2785,7 +2791,7 @@ function killEnemy(e) {
 
   // Supply courier, Dread-Courier & Elite Ace guarantee creative & tactical drops!
   if (e.kind === 'dreadcourier') {
-    dropTacticalCell(e.x - 18, e.y, weaponLevel < 7 ? 'weapon' : 'dmg');
+    dropTacticalCell(e.x - 18, e.y, weaponLevel < 7 ? 'weapon' : 'overshield');
     dropTacticalCell(e.x + 18, e.y, pickCreativeDrop(Math.random()));
   } else if (e.kind === 'ace') {
     dropTacticalCell(e.x, e.y, pickCreativeDrop(Math.random()));
@@ -2818,23 +2824,55 @@ function killEnemy(e) {
 }
 
 function renderVitals() {
-  vitalsEl.innerHTML = '';
-  // Red Hull health blocks (permanent, cannot be regenerated)
-  for (let i = 0; i < maxHull; i++) {
-    const pip = document.createElement('i');
-    pip.className = 'hull-pip' + (i >= hull ? ' spent' : '');
-    vitalsEl.append(pip);
-  }
-  // Subtle tactical divider between Hull and Shield layers
-  const sep = document.createElement('span');
-  sep.className = 'vitals-sep';
-  sep.setAttribute('aria-hidden', 'true');
-  vitalsEl.append(sep);
-  // Cyan Shield blocks (absorb hits first, rechargeable with +S cells)
-  for (let i = 0; i < maxShields; i++) {
-    const pip = document.createElement('i');
-    pip.className = 'shield-pip' + (i >= shields ? ' spent' : '');
-    vitalsEl.append(pip);
+  const needsRebuild = maxHull !== lastVitalsMaxHull || maxShields !== lastVitalsMaxShields || vitalsEl.children.length === 0;
+  if (needsRebuild) {
+    vitalsEl.innerHTML = '';
+    for (let i = 0; i < maxHull; i++) {
+      const pip = document.createElement('i');
+      pip.className = 'hull-pip' + (i >= hull ? ' spent' : '');
+      vitalsEl.append(pip);
+    }
+    const sep = document.createElement('span');
+    sep.className = 'vitals-sep';
+    sep.setAttribute('aria-hidden', 'true');
+    vitalsEl.append(sep);
+    for (let i = 0; i < maxShields; i++) {
+      const pip = document.createElement('i');
+      pip.className = 'shield-pip' + (i >= shields ? ' spent' : '');
+      vitalsEl.append(pip);
+    }
+    lastVitalsMaxHull = maxHull;
+    lastVitalsMaxShields = maxShields;
+    lastVitalsHull = hull;
+    lastVitalsShields = shields;
+  } else if (hull !== lastVitalsHull || shields !== lastVitalsShields) {
+    const hullPips = vitalsEl.querySelectorAll('i.hull-pip');
+    const shieldPips = vitalsEl.querySelectorAll('i.shield-pip');
+    const animateGroup = (pips, prevVal, nextVal) => {
+      pips.forEach((pip, i) => {
+        const isSpent = i >= nextVal;
+        const wasSpent = i >= prevVal;
+        pip.classList.remove('is-filling', 'is-draining');
+        pip.style.removeProperty('--pip-delay');
+        if (wasSpent && !isSpent) {
+          pip.classList.remove('spent');
+          void pip.offsetWidth;
+          pip.style.setProperty('--pip-delay', `${Math.max(0, i - prevVal) * 55}ms`);
+          pip.classList.add('is-filling');
+        } else if (!wasSpent && isSpent) {
+          pip.classList.add('spent');
+          void pip.offsetWidth;
+          pip.style.setProperty('--pip-delay', `${Math.max(0, prevVal - 1 - i) * 55}ms`);
+          pip.classList.add('is-draining');
+        } else {
+          pip.classList.toggle('spent', isSpent);
+        }
+      });
+    };
+    if (hull !== lastVitalsHull) animateGroup(hullPips, lastVitalsHull, hull);
+    if (shields !== lastVitalsShields) animateGroup(shieldPips, lastVitalsShields, shields);
+    lastVitalsHull = hull;
+    lastVitalsShields = shields;
   }
   const critical = shields === 0 && hull <= 1;
   vitalsEl.setAttribute('aria-label', `${hull} of ${maxHull} hull, ${shields} of ${maxShields} shields`);
@@ -3136,6 +3174,10 @@ function launch() {
   overclockHudBadge.hidden = !meta.overclock;
   weaponLevel = rig.startWeapon;
   weaponOvercharge = 0;
+  lastVitalsMaxHull = -1;
+  lastVitalsMaxShields = -1;
+  lastVitalsHull = -1;
+  lastVitalsShields = -1;
   maxHull = rig.hull;
   hull = rig.hull;
   maxShields = rig.shields;
@@ -3677,13 +3719,13 @@ function update(dt) {
       if (d < bh.r * 1.15) {
         e.x += (dx / d) * 165 * dt;
         e.y += (dy / d) * 165 * dt;
-        e.hp -= 5.8 * (1 + weaponOvercharge * 0.15) * dt;
+        e.hp -= 5.8 * (1 + weaponOvercharge * 0.1) * dt;
         e.flash = 0.08;
         if (e.hp <= 0) killEnemy(e);
       }
     }
     if (boss && !boss.dead && boss.entering <= 0 && Math.hypot(boss.x - bh.x, boss.y - bh.y) < bh.r + boss.r) {
-      damageBossCore(boss, 5.5 * (1 + weaponOvercharge * 0.15) * dt);
+      damageBossCore(boss, 5.5 * (1 + weaponOvercharge * 0.1) * dt);
     }
     if (bh.life <= 0) {
       // Final Singularity Collapse Detonation!
@@ -3691,7 +3733,7 @@ function update(dt) {
       burst({ x: bh.x, y: bh.y, r: 34 }, '#ffd996', true);
       sound.effect('nova');
       addShake(11);
-      const bhBurst = 1 + weaponOvercharge * 0.15;
+      const bhBurst = 1 + weaponOvercharge * 0.1;
       for (const e of enemies) {
         if (e.dead || e === boss) continue;
         if (Math.hypot(e.x - bh.x, e.y - bh.y) < bh.r * 1.35 + e.r) {
@@ -3746,7 +3788,7 @@ function update(dt) {
             r: 3.6,
             vx: Math.sin(aim) * 580,
             vy: Math.cos(aim) * 580,
-            dmg: 1.15 * (1 + weaponOvercharge * 0.15),
+            dmg: 1.15 * (1 + weaponOvercharge * 0.1),
             hostile: false,
             bouncesLeft: ricochetTime > 0 ? 1 : 0,
           });
@@ -4083,7 +4125,7 @@ function update(dt) {
         r: 4.2,
         vx: side * 135,
         vy: -175,
-        dmg: (isSeekerRig ? 1.05 : 0.95) * (1 + weaponOvercharge * 0.15),
+        dmg: (isSeekerRig ? 1.05 : 0.95) * (1 + weaponOvercharge * 0.1),
         hostile: false,
         homing: true,
         age: 0,
@@ -4709,7 +4751,7 @@ function update(dt) {
               if (other === e || other.dead || other === boss || other.kind === 'mine') continue;
               if (Math.hypot(other.x - e.x, other.y - e.y) < 175) {
                 lightningArcs.push({ x1: e.x, y1: e.y, x2: other.x, y2: other.y, life: 0.18, maxLife: 0.18 });
-                other.hp -= 1.6 * (1 + weaponOvercharge * 0.15);
+                other.hp -= 1.6 * (1 + weaponOvercharge * 0.1);
                 other.flash = 0.12;
                 if (other.hp <= 0) killEnemy(other);
                 chained++;
@@ -4863,7 +4905,7 @@ function update(dt) {
           });
         } else {
           weaponOvercharge++;
-          const totalPct = Math.round(weaponOvercharge * 18);
+          const totalPct = Math.round(weaponOvercharge * 11);
           shockwaves.push({ x: player.x, y: player.y, radius: 112, color: '#ff9d57', life: 0.34, maxLife: 0.34 });
           popups.push({
             x: player.x,
@@ -6447,19 +6489,33 @@ function renderForge() {
 
   forgeStatsEl.innerHTML = '';
 
-  // In-game style HULL + SHIELD vitals gauge (glowing skewed crimson & cyan pips + divider!)
+  // In-game style HULL + SHIELD vitals gauge with smooth fill & deplete animations!
   const vitalsChip = document.createElement('div');
   vitalsChip.className = 'forge-vitals-chip';
   const maxHullPips = 4;
   const maxShieldPips = 4;
+  const pH = prevForgeHull === null ? stats.hull : prevForgeHull;
+  const pS = prevForgeShields === null ? stats.shields : prevForgeShields;
   let hullPipsHtml = '';
   for (let i = 0; i < maxHullPips; i++) {
-    hullPipsHtml += `<i class="hull-pip${i >= stats.hull ? ' spent' : ''}"></i>`;
+    const isSpent = i >= stats.hull;
+    const fillAnim = !isSpent && i >= pH;
+    const drainAnim = isSpent && i < pH;
+    const cls = `hull-pip${isSpent ? ' spent' : ''}${fillAnim ? ' is-filling' : drainAnim ? ' is-draining' : ''}`;
+    const delay = fillAnim ? (i - pH) * 60 : drainAnim ? (pH - 1 - i) * 60 : 0;
+    hullPipsHtml += `<i class="${cls}"${delay ? ` style="--pip-delay:${delay}ms"` : ''}></i>`;
   }
   let shieldPipsHtml = '';
   for (let i = 0; i < maxShieldPips; i++) {
-    shieldPipsHtml += `<i class="shield-pip${i >= stats.shields ? ' spent' : ''}"></i>`;
+    const isSpent = i >= stats.shields;
+    const fillAnim = !isSpent && i >= pS;
+    const drainAnim = isSpent && i < pS;
+    const cls = `shield-pip${isSpent ? ' spent' : ''}${fillAnim ? ' is-filling' : drainAnim ? ' is-draining' : ''}`;
+    const delay = fillAnim ? (i - pS) * 60 : drainAnim ? (pS - 1 - i) * 60 : 0;
+    shieldPipsHtml += `<i class="${cls}"${delay ? ` style="--pip-delay:${delay}ms"` : ''}></i>`;
   }
+  prevForgeHull = stats.hull;
+  prevForgeShields = stats.shields;
   vitalsChip.innerHTML =
     `<div class="forge-vitals-head"><span class="hull-stat">HULL <b>${stats.hull}</b></span><span class="shield-stat">SHIELD <b>${stats.shields}</b></span></div>` +
     `<div class="forge-vitals-bars" aria-label="${stats.hull} hull, ${stats.shields} shield">${hullPipsHtml}<span class="vitals-sep" aria-hidden="true"></span>${shieldPipsHtml}</div>`;
@@ -6721,6 +6777,8 @@ function closeForge(opts = {}) {
   forgeActive = false;
   activeForgeSlot = null;
   forgeDraft = null;
+  prevForgeHull = null;
+  prevForgeShields = null;
   forgeDemoShots = [];
   clearTimeout(forgeDemoTimer);
   if (reducedMotion.matches) forgeBlend = 0;
