@@ -4572,13 +4572,12 @@ body[data-forge='true'] .forge-bottom-dock {
   }
 }
 
-/* --- LIVE TACTICAL CONTRACT HUD TRACKER --- */
+/* --- LIVE TACTICAL CONTRACT HUD TRACKER (Positioned cleanly below Score on top-left — never covers Boss HP!) --- */
 .contract-hud {
   position: fixed;
-  top: max(62px, calc(env(safe-area-inset-top) + 48px));
-  left: 50%;
-  transform: translateX(-50%);
-  width: min(320px, calc(100vw - 32px));
+  top: max(62px, calc(env(safe-area-inset-top) + 52px));
+  left: max(var(--edge), env(safe-area-inset-left));
+  width: min(264px, calc(100vw - 28px));
   padding: 6px 11px 7px;
   background: rgb(9 18 32 / 0.78);
   border: 1px solid rgb(255 214 107 / 0.38);
@@ -4665,10 +4664,19 @@ body[data-forge='true'] .forge-bottom-dock {
   background: rgb(52 40 16 / 0.9);
   border-color: #ffd66b;
 }
+@media (max-width: 980px) {
+  #boss-hud:not([hidden]) ~ .contract-hud {
+    top: max(112px, calc(env(safe-area-inset-top) + 104px));
+  }
+}
 @media (max-width: 720px) {
   .contract-hud {
-    top: max(54px, calc(env(safe-area-inset-top) + 44px));
-    padding: 5px 9px 6px;
+    top: max(54px, calc(env(safe-area-inset-top) + 46px));
+    width: min(214px, calc(100vw - 24px));
+    padding: 5px 8px 6px;
+  }
+  #boss-hud:not([hidden]) ~ .contract-hud {
+    top: max(106px, calc(env(safe-area-inset-top) + 98px));
   }
   .hud-bottom-left .weapon-badges > .creative-badge {
     padding: 4px 9px;

@@ -1913,7 +1913,10 @@ function drawSubsystem(ctx, p, b) {
     ctx.stroke();
     ctx.restore();
   } else {
-    // NEW #9 — ROTARY FLAK GATLING: Armored housing + 3 spinning rotary barrels + muzzle heat ring
+    // ROTARY MINIGUN GATLING: High-RPM spinning barrels + heat glow + flashing muzzle star + overheat steam vents!
+    const heat = p.mgHeat || 0;
+    const isFiring = p.mgState === 'firing';
+    const isOverheated = p.mgState === 'overheated';
     drawPolygon(
       ctx,
       [
@@ -1930,21 +1933,70 @@ function drawSubsystem(ctx, p, b) {
     );
     ctx.save();
     ctx.rotate(-aim);
-    // 3 spinning Gatling barrels (simulated via oscillating horizontal offsets)
-    const spin = b.age * 16;
+    // 3 spinning Gatling barrels (blazing fast when firing, shifting steel -> amber -> red-hot as heat climbs!)
+    const spin = p.mgSpin ?? b.age * 16;
     const bxOffsets = [Math.sin(spin) * 5, Math.sin(spin + TAU / 3) * 5, Math.sin(spin + (TAU * 2) / 3) * 5];
+    const barrelCol = flash
+      ? '#ffffff'
+      : isOverheated || heat > 0.72
+        ? '#ff5a42'
+        : heat > 0.38
+          ? '#ff9d57'
+          : '#9eb0c4';
     for (const bx of bxOffsets) {
       ctx.fillStyle = INK;
-      ctx.fillRect(bx - 2.3, 2, 4.6, 15);
-      ctx.fillStyle = flash ? '#ffffff' : '#9eb0c4';
-      ctx.fillRect(bx - 1.3, 3, 2.6, 13);
+      ctx.fillRect(bx - 2.3, 2, 4.6, 15.5);
+      ctx.fillStyle = barrelCol;
+      ctx.fillRect(bx - 1.3, 3, 2.6, 13.5);
     }
-    // Barrel clamp collar
-    ctx.fillStyle = '#ffaa54';
+    // Barrel clamp collar (pulses hot crimson when overheated)
+    ctx.fillStyle = isOverheated ? '#ff4642' : '#ffaa54';
     ctx.fillRect(-7, 10, 14, 3);
     ctx.strokeStyle = INK;
     ctx.lineWidth = 1.2;
     ctx.strokeRect(-7, 10, 14, 3);
+
+    // Bright flickering golden-white muzzle flash while firing TRRRRRR!
+    if (isFiring && (p.mgMuzzleFlash || 0) > 0) {
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.fillStyle = 'rgba(255, 198, 92, 0.55)';
+      ctx.beginPath();
+      ctx.arc(0, 19, 8.5, 0, TAU);
+      ctx.fill();
+      ctx.fillStyle = '#fffef2';
+      ctx.beginPath();
+      ctx.moveTo(0, 14);
+      ctx.lineTo(3, 19);
+      ctx.lineTo(0, 26);
+      ctx.lineTo(-3, 19);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // Animated white pressurized steam puffs + hot crimson glow off overheated barrels!
+    if (isOverheated) {
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.fillStyle = `rgba(255, 82, 56, ${0.26 + heat * 0.24})`;
+      ctx.beginPath();
+      ctx.arc(0, 11, 9.5, 0, TAU);
+      ctx.fill();
+      ctx.restore();
+      ctx.save();
+      for (let i = 0; i < 4; i++) {
+        const ph = (b.age * 2.4 + i * 0.25) % 1;
+        const sx = Math.sin(b.age * 7.5 + i * 2.1) * (4 + ph * 4.5) + (i % 2 ? 4 : -4);
+        const sy = 14 - ph * 22;
+        ctx.fillStyle = `rgba(232, 246, 255, ${(1 - ph) * 0.78})`;
+        ctx.beginPath();
+        ctx.arc(sx, sy, 2.6 + ph * 4.8, 0, TAU);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
     // Specular housing crest
     ctx.fillStyle = PAPER;
     ctx.fillRect(-7, -7, 14, 2.4);

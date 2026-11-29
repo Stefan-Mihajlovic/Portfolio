@@ -789,11 +789,72 @@ export function flyBoss(b, dt, w, h, player, shots, sound, enemies) {
     b.hp = Math.min(b.maxHp, b.hp + dt * repairNodes.length * b.maxHp * 0.011);
   }
 
-  // Smoothly pivot turret, rotary flak, and rail-lance barrels toward player!
+  // Smoothly pivot turret, rotary flak minigun, and rail-lance barrels toward player!
   for (const p of liveParts) {
-    if (p.role === 'turret' || p.role === 'flak' || (p.role === 'lance' && !(p.aimLock > 0))) {
+    if (p.role === 'turret' || (p.role === 'lance' && !(p.aimLock > 0))) {
       const desired = Math.max(-0.95, Math.min(0.95, Math.atan2(player.x - p.x, Math.max(70, player.y - p.y))));
       p.aimAngle = (p.aimAngle || 0) + (desired - (p.aimAngle || 0)) * (1 - Math.exp(-dt * 5.5));
+    }
+    if (p.role === 'flak') {
+      // Autonomous Rotary Minigun: TRRRRRR rapid burst -> barrel heat builds -> OVERHEAT & steam cool -> TRRRRRR!
+      if (!p.mgState) {
+        p.mgState = 'idle';
+        p.mgHeat = 0;
+        p.mgSpin = 0;
+        p.mgRestCd = p.side < 0 ? 0.95 : 2.1;
+        p.mgShotCd = 0;
+        p.mgMuzzleFlash = 0;
+      }
+      p.mgMuzzleFlash = Math.max(0, (p.mgMuzzleFlash || 0) - dt);
+      const desired = Math.max(-0.92, Math.min(0.92, Math.atan2(player.x - p.x, Math.max(70, player.y - p.y))));
+      const trackRate = p.mgState === 'firing' ? 2.1 : 5.2;
+      p.aimAngle = (p.aimAngle || 0) + (desired - (p.aimAngle || 0)) * (1 - Math.exp(-dt * trackRate));
+
+      if (p.mgState === 'idle') {
+        p.mgSpin += dt * 7;
+        p.mgHeat = Math.max(0, p.mgHeat - dt * 0.4);
+        p.mgRestCd -= dt;
+        if (p.mgRestCd <= 0 && !b.beamActive && !b.beamWarn && !b.razorCross && !b.dive) {
+          p.mgState = 'firing';
+          p.mgShotCd = 0.04;
+        }
+      } else if (p.mgState === 'firing') {
+        p.mgSpin += dt * 36;
+        p.mgHeat = Math.min(1, p.mgHeat + dt * (b.isFinalPhase ? 0.72 : 0.84));
+        p.mgShotCd -= dt;
+        if (p.mgShotCd <= 0) {
+          p.mgShotCd = b.isFinalPhase ? 0.082 : 0.095;
+          p.mgMuzzleFlash = 0.055;
+          const jitter = (Math.random() - 0.5) * 0.14;
+          const a = (p.aimAngle || 0) + jitter;
+          const spd = Math.min(275, 210 + b.rank * 6);
+          shots.push({
+            x: p.x + Math.sin(a) * 14 + (Math.random() - 0.5) * 5,
+            y: p.y + Math.cos(a) * 14,
+            r: 3.6,
+            vx: Math.sin(a) * spd,
+            vy: Math.cos(a) * spd,
+            hostile: true,
+            color: p.mgHeat > 0.7 ? '#ff8b4d' : '#ffd87a',
+          });
+          sound.effect('minigun');
+        }
+        if (p.mgHeat >= 1) {
+          p.mgState = 'overheated';
+          p.mgCoolCd = b.isFinalPhase ? 1.45 : 1.85;
+          sound.effect('minigunOverheat');
+        }
+      } else {
+        // Overheated: barrels glow red-hot, coast down & vent steam before next TRRRRRR burst!
+        p.mgSpin += dt * (4 + p.mgHeat * 8);
+        p.mgCoolCd -= dt;
+        p.mgHeat = Math.max(0, p.mgCoolCd / (b.isFinalPhase ? 1.45 : 1.85));
+        if (p.mgCoolCd <= 0) {
+          p.mgState = 'idle';
+          p.mgHeat = 0;
+          p.mgRestCd = b.isFinalPhase ? 0.35 : 0.65;
+        }
+      }
     }
     if (p.role === 'lance' && p.aimLock > 0) {
       if (p.aimLock > 0.28) {
@@ -1692,10 +1753,6 @@ export function flyBoss(b, dt, w, h, player, shots, sound, enemies) {
       activeSub.zapAngles = [pAim - 0.26, pAim, pAim + 0.26];
       activeSub.zapLock = 0.52;
       sound.effect('sniperLock');
-    } else if (activeSub.role === 'flak') {
-      for (let k = -1; k <= 1; k++) {
-        fire(activeSub.x + k * 5, activeSub.y + 12, pAim + k * 0.16, velocity * (0.94 + Math.abs(k) * 0.08), '#ffd084');
-      }
     } else if (activeSub.role === 'mortar') {
       const vx = Math.sin(pAim * 0.65) * 145;
       const vy = Math.cos(pAim * 0.65) * 145;

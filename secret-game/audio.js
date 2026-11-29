@@ -1243,6 +1243,16 @@ export function createFlightAudio() {
         }
         sfxVoice(t, 0.22, 'square', 195, 78, 0.16, 0.002, 2400, 0, 0.2);
         break;
+      case 'minigun':
+        // Snappy high-RPM rotary Gatling TRRRRRR tick-pop!
+        sfxVoice(t, 0.045, 'sawtooth', 320 * jitter, 92, 0.115, 0.001, 2600, (Math.random() - 0.5) * 0.24);
+        sfxVoice(t, 0.032, 'noise', 0, 0, 0.1, 0.001, 4400, (Math.random() - 0.5) * 0.24);
+        break;
+      case 'minigunOverheat':
+        // Short pressurized steam-vent hiss as rotary barrels cool down
+        sfxVoice(t, 0.32, 'noise', 0, 0, 0.16, 0.015, 3600, 0, 0.16);
+        sfxVoice(t, 0.24, 'sawtooth', 240, 88, 0.09, 0.01, 1100);
+        break;
       case 'raider':
       case 'volley': {
         const heavy = name === 'volley';
