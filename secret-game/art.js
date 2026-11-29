@@ -711,12 +711,13 @@ export function drawRock(ctx, e, sectorIndex = 0) {
   const molten = e.molten || dim === 'caldera';
   const cryo = e.cryo || dim === 'cryo';
   const derelict = dim === 'derelict';
+  const pyre = dim === 'pyreHulk';
 
-  if (derelict) {
-    // Torn hull plating wreckage chunk (dark steel slab + worn hazard stripes + rivets!)
-    ctx.fillStyle = e.flash > 0 ? '#e6dccd' : '#2b323d';
-    ctx.strokeStyle = '#090c12';
-    ctx.lineWidth = 0.11;
+  if (derelict || pyre) {
+    // Torn hull plating wreckage chunk (cold steel in Titan Wreck, scorched molten-edge reactor hull in Pyre Hulk!)
+    ctx.fillStyle = e.flash > 0 ? '#e6dccd' : pyre ? '#331b16' : '#2b323d';
+    ctx.strokeStyle = pyre ? '#ff7c3b' : '#090c12';
+    ctx.lineWidth = pyre ? 0.13 : 0.11;
     ctx.beginPath();
     e.shape.forEach(([x, y], i) => {
       if (i === 0) ctx.moveTo(x, y);
@@ -726,9 +727,8 @@ export function drawRock(ctx, e, sectorIndex = 0) {
     ctx.fill();
     ctx.stroke();
 
-    // Inner beveled armor plate + faded amber caution bar
     if (e.flash <= 0) {
-      ctx.fillStyle = '#3f4957';
+      ctx.fillStyle = pyre ? '#4f291e' : '#3f4957';
       ctx.beginPath();
       ctx.moveTo(-0.55, -0.45);
       ctx.lineTo(0.42, -0.36);
@@ -736,15 +736,14 @@ export function drawRock(ctx, e, sectorIndex = 0) {
       ctx.lineTo(-0.48, 0.42);
       ctx.closePath();
       ctx.fill();
-      ctx.fillStyle = 'rgba(218, 146, 54, 0.65)';
+      ctx.fillStyle = pyre ? 'rgba(255, 168, 68, 0.78)' : 'rgba(218, 146, 54, 0.65)';
       ctx.fillRect(-0.42, -0.1, 0.72, 0.18);
       ctx.fillStyle = '#181d26';
       ctx.fillRect(-0.24, -0.1, 0.14, 0.18);
       ctx.fillRect(0.06, -0.1, 0.14, 0.18);
-      // Exposed sparking conduit when damaged
-      if (e.maxHp > 1 && e.hp < e.maxHp) {
-        ctx.strokeStyle = '#ff7b4a';
-        ctx.lineWidth = 0.08;
+      if (pyre || (e.maxHp > 1 && e.hp < e.maxHp)) {
+        ctx.strokeStyle = pyre ? '#ffd26b' : '#ff7b4a';
+        ctx.lineWidth = 0.085;
         ctx.beginPath();
         ctx.moveTo(-0.32, -0.25);
         ctx.lineTo(0.06, 0.05);
@@ -995,6 +994,28 @@ export const SECTORS = [
     fissures: true,
     dimension: 'caldera',
     seed: 43,
+  },
+  {
+    name: 'PYRE HULK',
+    skyTop: '#0b0504',
+    skyBottom: '#1c0c08',
+    veilA: 'rgba(186, 68, 28, 0.24)',
+    veilB: 'rgba(116, 36, 20, 0.2)',
+    veilC: 'rgba(255, 168, 68, 0.14)',
+    starTint: '#ffe2c2',
+    starAccent: '#ff9248',
+    arcColor: 'rgba(255, 152, 72, 0.1)',
+    warpColor: '#ffaa54',
+    lane: 0.5,
+    width: 0.4,
+    base: ['#1f0d09', '#4a1d14', '#8c3b20', '#ffb05c'],
+    rim: '#ff9648',
+    bands: 2,
+    ring: false,
+    eclipse: false,
+    noPlanets: true,
+    dimension: 'pyreHulk',
+    seed: 61,
   },
   {
     name: 'OPAL EXPANSE',
@@ -1305,17 +1326,20 @@ export function getSector(index) {
 }
 
 export function getSectorHazard(index) {
-  const hazards = [
-    'ORBITAL SHIPYARD // BOOST GATES',
-    'MAGMA METEORS // VOLCANIC FORGE',
-    'ION DRIFT // PRISM BOOST GATES',
-    'METEOR STORM // SOLAR ECLIPSE',
-    'GRAVITY ANOMALY // +NOVA RIFT',
-    'SUB-ZERO +40% COOL // CRYO SHATTER',
-    'EMP BARRIERS // VOLATILE CORES',
-    'EVENT HORIZON // +25% SCORE',
-  ];
-  return hazards[Math.max(0, index) % hazards.length];
+  const dim = getSector(index).dimension;
+  const map = {
+    shipyard: 'ORBITAL SHIPYARD // BOOST GATES',
+    derelict: 'BROKEN DREADNOUGHT // WALL TURRETS & ARC COILS',
+    caldera: 'MAGMA METEORS // VOLCANIC FORGE',
+    pyreHulk: 'MELTDOWN REACTOR SHIP // MORTARS & CORE CELLS',
+    aurora: 'ION DRIFT // PRISM BOOST GATES',
+    corona: 'METEOR STORM // SOLAR ECLIPSE',
+    rift: 'GRAVITY ANOMALY // +NOVA RIFT',
+    cryo: 'SUB-ZERO +40% COOL // CRYO SHATTER',
+    graveyard: 'EMP BARRIERS // VOLATILE CORES',
+    singularity: 'EVENT HORIZON // +25% SCORE',
+  };
+  return map[dim] || 'DEEP ORBITAL SECTOR';
 }
 
 export function getSectorName(index) {
@@ -1409,7 +1433,7 @@ export function drawSpaceBackdrop(ctx, w, h, travel, pan, sectorIndex, warpFacto
   ctx.fillRect(0, 0, w, h);
 
   // Pre-baked seamless wrapping nebula clouds (2 GPU drawImage blits instead of 14 full-screen radial gradients!)
-  if (spec.dimension !== 'derelict') {
+  if (spec.dimension !== 'derelict' && spec.dimension !== 'pyreHulk') {
     const tile = getNebulaTile(idx);
     const tileH = Math.ceil(h * 1.5);
     const offset = ((travel * 0.18) % tileH + tileH) % tileH;
@@ -1466,12 +1490,18 @@ export function drawSpaceBackdrop(ctx, w, h, travel, pan, sectorIndex, warpFacto
     ctx.stroke();
     ctx.setLineDash([]);
     ctx.restore();
-  } else if (spec.dimension === 'derelict') {
-    // Deep cold void behind the shattered hull breaches (solid broken ship hull renders ABOVE stars in drawDerelictHull!)
+  } else if (spec.dimension === 'derelict' || spec.dimension === 'pyreHulk') {
+    // Deep void behind torn hull breaches (solid broken ship interior renders ABOVE stars!)
     const voidGlow = ctx.createRadialGradient(w * 0.5, h * 0.45, 40, w * 0.5, h * 0.45, Math.max(w, h) * 0.7);
-    voidGlow.addColorStop(0, 'rgba(38, 48, 64, 0.16)');
-    voidGlow.addColorStop(0.55, 'rgba(18, 22, 30, 0.08)');
-    voidGlow.addColorStop(1, 'rgba(2, 3, 6, 0.4)');
+    if (spec.dimension === 'pyreHulk') {
+      voidGlow.addColorStop(0, 'rgba(92, 32, 16, 0.22)');
+      voidGlow.addColorStop(0.55, 'rgba(34, 12, 8, 0.12)');
+      voidGlow.addColorStop(1, 'rgba(5, 2, 2, 0.46)');
+    } else {
+      voidGlow.addColorStop(0, 'rgba(38, 48, 64, 0.16)');
+      voidGlow.addColorStop(0.55, 'rgba(18, 22, 30, 0.08)');
+      voidGlow.addColorStop(1, 'rgba(2, 3, 6, 0.4)');
+    }
     ctx.fillStyle = voidGlow;
     ctx.fillRect(0, 0, w, h);
   } else if (spec.dimension === 'caldera') {
@@ -1650,7 +1680,7 @@ export function drawSpaceBackdrop(ctx, w, h, travel, pan, sectorIndex, warpFacto
     }
     ctx.lineWidth = 1;
   }
-  if (spec.dimension !== 'derelict') {
+  if (spec.dimension !== 'derelict' && spec.dimension !== 'pyreHulk') {
     ctx.strokeStyle = spec.arcColor;
     ctx.lineWidth = 1;
     ctx.beginPath();
@@ -1665,7 +1695,7 @@ export function drawSpaceBackdrop(ctx, w, h, travel, pan, sectorIndex, warpFacto
   ctx.restore();
 
   // Ultra-distant deep-space megastructure & carrier silhouettes in deep parallax (pure atmospheric depth!)
-  if (warpFactor < 0.6 && spec.dimension !== 'derelict') {
+  if (warpFactor < 0.6 && spec.dimension !== 'derelict' && spec.dimension !== 'pyreHulk') {
     const megaAlpha = (1 - warpFactor * 1.6) * 0.34;
     const my1 = ((travel * 0.065 + idx * 230) % (h + 440)) - 220;
     const mx1 = w * (idx % 2 === 0 ? 0.18 : 0.82) - pan * 14;
@@ -2233,5 +2263,364 @@ export function drawDerelictHull(ctx, w, h, travel, pan, warpFactor = 0) {
   ctx.fillStyle = derelictRvGrad;
   ctx.fillRect(w - wallW * 1.85, 0, wallW * 1.85, h);
 
+  ctx.restore();
+}
+
+let pyreGradW = 0;
+let pyreDeckGrad = null;
+let pyreLvGrad = null;
+let pyreRvGrad = null;
+
+// SECTOR 04 // PYRE HULK — Completely distinct second broken spaceship interior:
+// A split-open molten-bronze reactor dreadnought mid-meltdown (giant broken cooling turbines, glowing magma cracks, angled trusses, furnace bulkheads — 100% world-space locked, ZERO teleporting!)
+export function drawPyreHulk(ctx, w, h, travel, pan, warpFactor = 0) {
+  if (warpFactor >= 0.96) return;
+  const visAlpha = Math.max(0, 1 - warpFactor * 1.15);
+  ctx.save();
+  ctx.globalAlpha = visAlpha;
+
+  const wallW = Math.min(126, Math.max(46, w * 0.104));
+  if (pyreGradW !== (w | 0) || !pyreDeckGrad) {
+    pyreGradW = w | 0;
+    const dg = ctx.createLinearGradient(0, 0, w, 0);
+    dg.addColorStop(0, '#0c0605');
+    dg.addColorStop(0.2, '#1a0d0a');
+    dg.addColorStop(0.5, '#24120d');
+    dg.addColorStop(0.8, '#1a0d0a');
+    dg.addColorStop(1, '#0c0605');
+    pyreDeckGrad = dg;
+    const lv = ctx.createLinearGradient(0, 0, wallW * 1.9, 0);
+    lv.addColorStop(0, 'rgba(6, 2, 2, 0.78)');
+    lv.addColorStop(1, 'rgba(6, 2, 2, 0)');
+    pyreLvGrad = lv;
+    const rv = ctx.createLinearGradient(w, 0, w - wallW * 1.9, 0);
+    rv.addColorStop(0, 'rgba(6, 2, 2, 0.78)');
+    rv.addColorStop(1, 'rgba(6, 2, 2, 0)');
+    pyreRvGrad = rv;
+  }
+  const magmaGlow = getGlowSprite('magma', 'rgba(255, 178, 72, 0.95)', 'rgba(235, 76, 30, 0.42)', 'rgba(180, 30, 14, 0)');
+  const furnaceGlow = getGlowSprite('furnace', 'rgba(255, 212, 118, 0.92)', 'rgba(255, 110, 42, 0.36)', 'rgba(200, 46, 20, 0)');
+
+  // --- LAYER 1: Scorched molten reactor deck with giant spinning/jammed turbines & evenodd molten-rimmed space tears! ---
+  const bayH = 380;
+  const scroll1 = travel * 0.27;
+  const deckX = w * 0.5 - pan * 14;
+  const deckW = Math.min(w * 0.94, 1140);
+  const minBay = Math.floor((scroll1 - h - bayH) / bayH);
+  const maxBay = Math.floor((scroll1 + bayH) / bayH);
+
+  const bays = [];
+  for (let id = minBay; id <= maxBay; id++) {
+    const y = scroll1 - id * bayH;
+    if (y > h + bayH || y + bayH < -bayH) continue;
+    const h0 = derelictHash(id * 23 + 9);
+    const h1 = derelictHash(id * 41 + 17);
+    const h2 = derelictHash(id * 67 + 31);
+    const side = h1 < 0.5 ? -1 : 1;
+    let breach = null;
+    if (h0 > 0.32) {
+      const bx = deckX + side * deckW * (0.2 + h2 * 0.1);
+      const by = y + bayH * (0.28 + h0 * 0.32);
+      const rx = deckW * (0.1 + h1 * 0.06);
+      const ry = bayH * (0.16 + h2 * 0.1);
+      const pts = [];
+      const verts = 8;
+      for (let k = 0; k < verts; k++) {
+        const a = (k / verts) * TAU;
+        const jag = 0.74 + derelictHash(id * 103 + k * 17) * 0.42;
+        pts.push([bx + Math.cos(a) * rx * jag, by + Math.sin(a) * ry * jag]);
+      }
+      breach = { bx, by, pts };
+    }
+    bays.push({ id, y, h0, h1, h2, side, breach });
+  }
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(0, 0, w, h);
+  for (const bay of bays) {
+    if (!bay.breach) continue;
+    const pts = bay.breach.pts;
+    ctx.moveTo(pts[0][0], pts[0][1]);
+    for (let k = 1; k < pts.length; k++) ctx.lineTo(pts[k][0], pts[k][1]);
+    ctx.closePath();
+  }
+  ctx.clip('evenodd');
+
+  ctx.fillStyle = pyreDeckGrad;
+  ctx.fillRect(0, 0, w, h);
+
+  // Twin glowing molten plasma conduits flanking the reactor shaft!
+  for (const fx of [-0.31, 0.31]) {
+    const cx = deckX + deckW * fx;
+    ctx.fillStyle = '#0d0605';
+    ctx.fillRect(cx - 12, 0, 24, h);
+    ctx.strokeStyle = 'rgba(255, 126, 48, 0.34)';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(cx, 0);
+    ctx.lineTo(cx, h);
+    ctx.stroke();
+  }
+
+  for (const bay of bays) {
+    const { id, y, h0, h1, h2, side } = bay;
+    // Heavy octagonal reactor chamber bay divider
+    ctx.strokeStyle = 'rgba(136, 78, 52, 0.28)';
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.lineTo(w, y);
+    ctx.stroke();
+
+    // GIANT REACTOR COOLING TURBINE recessed in the center/off-center shaft (some slowly spinning, some jammed & cracked!)
+    const tx = deckX - side * deckW * 0.06;
+    const ty = y + bayH * 0.5;
+    const tr = Math.min(112, deckW * 0.14);
+    const jammed = h2 < 0.38;
+    const spin = jammed ? h0 * TAU : travel * 0.0085 * (id % 2 === 0 ? 1 : -1) + h0 * TAU;
+
+    // Deep dark turbine pit + molten underglow
+    ctx.fillStyle = '#070303';
+    ctx.beginPath();
+    ctx.arc(tx, ty, tr, 0, TAU);
+    ctx.fill();
+    ctx.save();
+    ctx.globalAlpha = visAlpha * (0.34 + 0.16 * Math.sin(travel * 0.04 + id));
+    ctx.drawImage(magmaGlow, tx - tr * 1.1, ty - tr * 1.1, tr * 2.2, tr * 2.2);
+    ctx.restore();
+
+    // 6 heavy turbine fan blades (one blade snapped off on jammed turbines!)
+    ctx.save();
+    ctx.translate(tx, ty);
+    ctx.rotate(spin);
+    for (let b = 0; b < 6; b++) {
+      if (jammed && b === 2) continue;
+      ctx.rotate(TAU / 6);
+      ctx.fillStyle = '#261410';
+      ctx.strokeStyle = 'rgba(168, 98, 62, 0.38)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(12, -10);
+      ctx.lineTo(tr - 6, -18);
+      ctx.lineTo(tr - 3, 12);
+      ctx.lineTo(12, 8);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    }
+    // Central turbine hub cap
+    ctx.fillStyle = '#180c09';
+    ctx.strokeStyle = 'rgba(255, 148, 68, 0.42)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(0, 0, 22, 0, TAU);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+
+    // Turbine outer bolted casing ring
+    ctx.strokeStyle = 'rgba(148, 86, 56, 0.46)';
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.arc(tx, ty, tr, 0, TAU);
+    ctx.stroke();
+
+    // Glowing molten magma cracks branching across the scorched steel floor!
+    const fx = deckX + side * deckW * 0.24;
+    const fy = y + bayH * (0.7 + h1 * 0.18);
+    ctx.save();
+    ctx.strokeStyle = 'rgba(255, 120, 42, 0.48)';
+    ctx.lineWidth = 3.2;
+    ctx.beginPath();
+    ctx.moveTo(fx - 46, fy - 18);
+    ctx.lineTo(fx - 12, fy + 4);
+    ctx.lineTo(fx + 38, fy - 8);
+    ctx.moveTo(fx - 12, fy + 4);
+    ctx.lineTo(fx + 10, fy + 34);
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(255, 224, 138, 0.65)';
+    ctx.lineWidth = 1.1;
+    ctx.stroke();
+    ctx.restore();
+  }
+  ctx.restore(); // end evenodd breach clip
+
+  // Molten glowing-orange torn rims around each space hull breach!
+  for (const bay of bays) {
+    if (!bay.breach) continue;
+    const { pts, bx, by } = bay.breach;
+    ctx.save();
+    ctx.strokeStyle = 'rgba(12, 4, 3, 0.86)';
+    ctx.lineWidth = 12;
+    ctx.beginPath();
+    ctx.moveTo(pts[0][0], pts[0][1]);
+    for (let k = 1; k < pts.length; k++) ctx.lineTo(pts[k][0], pts[k][1]);
+    ctx.closePath();
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(255, 136, 56, 0.72)';
+    ctx.lineWidth = 2.6;
+    ctx.stroke();
+    // Glowing molten metal corners
+    for (let k = 0; k < pts.length; k += 3) {
+      const [px, py] = pts[k];
+      ctx.globalAlpha = visAlpha * 0.56;
+      ctx.drawImage(magmaGlow, px - 24, py - 24, 48, 48);
+      ctx.globalAlpha = visAlpha;
+      ctx.strokeStyle = 'rgba(182, 108, 68, 0.55)';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.moveTo(px, py);
+      ctx.lineTo(px + (bx - px) * 0.24, py + (by - py) * 0.24);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  // --- LAYER 2 (Mid-Parallax): ANGLED snapped furnace trusses & ruptured plasma pipes (±14° tilt — visually distinct from Titan Wreck!) ---
+  const gSpan = 440;
+  const scroll2 = travel * 0.43;
+  const minG = Math.floor((scroll2 - h - gSpan) / gSpan);
+  const maxG = Math.floor((scroll2 + gSpan) / gSpan);
+  for (let gid = minG; gid <= maxG; gid++) {
+    const gy = scroll2 - gid * gSpan;
+    if (gy > h + 110 || gy < -130) continue;
+    const gh0 = derelictHash(gid * 59 + 11);
+    const gh1 = derelictHash(gid * 79 + 23);
+    const leftLen = w * (0.18 + gh0 * 0.2);
+    const rightLen = w * (0.18 + gh1 * 0.2);
+    const slope = gid % 2 === 0 ? 34 : -28;
+
+    ctx.save();
+    ctx.fillStyle = '#24130f';
+    ctx.strokeStyle = 'rgba(186, 106, 62, 0.46)';
+    ctx.lineWidth = 1.8;
+    // Left angled snapped truss
+    ctx.beginPath();
+    ctx.moveTo(-8, gy);
+    ctx.lineTo(leftLen, gy + slope);
+    ctx.lineTo(leftLen - 16, gy + slope + 16);
+    ctx.lineTo(leftLen + 6, gy + slope + 28);
+    ctx.lineTo(-8, gy + 30);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Right angled snapped truss
+    ctx.beginPath();
+    ctx.moveTo(w + 8, gy + 24);
+    ctx.lineTo(w - rightLen, gy + 24 - slope);
+    ctx.lineTo(w - rightLen + 14, gy + 40 - slope);
+    ctx.lineTo(w - rightLen - 8, gy + 52 - slope);
+    ctx.lineTo(w + 8, gy + 54);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Molten plasma flare venting from the ruptured beam tip!
+    const fx = gid % 2 === 0 ? leftLen - 4 : w - rightLen + 4;
+    const fy = gid % 2 === 0 ? gy + slope + 18 : gy + 40 - slope;
+    const fl = 0.55 + 0.45 * Math.sin(travel * 0.13 + gid * 2.3);
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalAlpha = visAlpha * 0.65 * fl;
+    ctx.drawImage(furnaceGlow, fx - 26, fy - 26, 52, 52);
+    ctx.restore();
+  }
+
+  // --- LAYER 3 (Foreground Framing — synced to travel * 0.56!): Massive bronze-iron furnace bulkhead walls with glowing grates! ---
+  const ribSpan = 230;
+  const scroll3 = travel * 0.56;
+  const minR = Math.floor((scroll3 - h - ribSpan) / ribSpan);
+  const maxR = Math.floor((scroll3 + ribSpan) / ribSpan);
+  const coreTags = ['CORE-A', 'PYRE-3', 'FURN-8', 'MELT-2', 'VENT-5', 'SLAG-9'];
+
+  for (const side of [-1, 1]) {
+    const edgeX = side < 0 ? 0 : w;
+    const dir = side < 0 ? 1 : -1;
+    ctx.fillStyle = '#120806';
+    ctx.fillRect(side < 0 ? 0 : w - wallW * 0.58, 0, wallW * 0.58, h);
+
+    // Heavy glowing copper-orange thermal pipe along bulkhead spine
+    ctx.strokeStyle = 'rgba(218, 108, 48, 0.36)';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(edgeX + dir * (wallW * 0.3), 0);
+    ctx.lineTo(edgeX + dir * (wallW * 0.3), h);
+    ctx.stroke();
+
+    for (let rid = minR; rid <= maxR; rid++) {
+      const ry = scroll3 - rid * ribSpan;
+      if (ry > h + ribSpan || ry + ribSpan < -ribSpan) continue;
+      const rh = derelictHash(rid * 89 + (side < 0 ? 7 : 37));
+      const cracked = rh < 0.35;
+      const reach = wallW * (cracked ? 0.8 : 1.06);
+
+      // Slanted industrial boiler-hull buttress
+      ctx.fillStyle = '#24120e';
+      ctx.strokeStyle = 'rgba(182, 104, 62, 0.5)';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.moveTo(edgeX, ry + 10);
+      ctx.lineTo(edgeX + dir * reach, ry + 34);
+      if (cracked) {
+        ctx.lineTo(edgeX + dir * (reach * 0.58), ry + 78);
+        ctx.lineTo(edgeX + dir * (reach * 0.92), ry + 114);
+      } else {
+        ctx.lineTo(edgeX + dir * reach, ry + 118);
+      }
+      ctx.lineTo(edgeX + dir * (wallW * 0.58), ry + 148);
+      ctx.lineTo(edgeX, ry + 158);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Glowing open furnace vent grate recessed inside each intact boiler rib!
+      if (!cracked) {
+        const gx = side < 0 ? edgeX + wallW * 0.44 : edgeX - wallW * 0.44 - 30;
+        const pulse = 0.55 + 0.45 * Math.sin(travel * 0.065 + rid * 2.1 + side);
+        ctx.fillStyle = `rgba(255, 134, 48, ${0.32 * pulse})`;
+        ctx.fillRect(gx, ry + 50, 30, 50);
+        ctx.strokeStyle = '#120806';
+        ctx.lineWidth = 2.4;
+        for (let sl = 0; sl < 5; sl++) {
+          ctx.beginPath();
+          ctx.moveTo(gx, ry + 58 + sl * 9);
+          ctx.lineTo(gx + 30, ry + 58 + sl * 9);
+          ctx.stroke();
+        }
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.globalAlpha = visAlpha * 0.55 * pulse;
+        ctx.drawImage(furnaceGlow, gx + 15 - 38, ry + 75 - 38, 76, 76);
+        ctx.restore();
+        if (wallW >= 84) {
+          ctx.fillStyle = 'rgba(255, 188, 118, 0.4)';
+          ctx.font = '700 8px ui-monospace, monospace';
+          ctx.textAlign = side < 0 ? 'left' : 'right';
+          ctx.fillText(coreTags[Math.abs(rid) % coreTags.length], edgeX + dir * 10, ry + 136);
+        }
+      } else {
+        // Rising smoke & molten embers out of cracked reactor wall
+        const sm = (travel * 0.015 + rid * 0.41) % 1;
+        ctx.fillStyle = `rgba(116, 78, 66, ${(1 - sm) * 0.2})`;
+        ctx.beginPath();
+        ctx.arc(edgeX + dir * (reach * 0.72 + sm * 26), ry + 84 - sm * 22, 11 + sm * 18, 0, TAU);
+        ctx.fill();
+      }
+    }
+  }
+
+  // Rising glowing furnace embers drifting upward across the meltdown hull!
+  ctx.fillStyle = 'rgba(255, 186, 96, 0.46)';
+  for (let i = 0; i < 20; i++) {
+    const ex = (((i * 0.179 + Math.sin(travel * 0.012 + i) * 0.05) % 1) + 1) % 1 * w;
+    const ey = ((h - ((travel * (0.42 + (i % 4) * 0.11) + i * 79) % h)) + h) % h;
+    ctx.fillRect(ex, ey, 2.5, 2.5);
+  }
+
+  ctx.fillStyle = pyreLvGrad;
+  ctx.fillRect(0, 0, wallW * 1.9, h);
+  ctx.fillStyle = pyreRvGrad;
+  ctx.fillRect(w - wallW * 1.9, 0, wallW * 1.9, h);
   ctx.restore();
 }

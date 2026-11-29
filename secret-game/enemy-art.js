@@ -9,6 +9,7 @@ const SECTOR_ACCENTS = [
   null,
   { hi: '#d8dfe8', mid: '#8490a3', lo: '#38404d' }, // Titan Wreck (Derelict Interior)
   { hi: '#f28b63', mid: '#d95b3b', lo: '#752928' }, // Caldera
+  { hi: '#ffb870', mid: '#d46632', lo: '#572016' }, // Pyre Hulk (Meltdown Ship Interior)
   { hi: '#d6a6eb', mid: '#a869c9', lo: '#4e2f70' }, // Opal
   { hi: '#f0b975', mid: '#cc7f3e', lo: '#6b3b24' }, // Eclipse
   { hi: '#8cf0e0', mid: '#44b5a9', lo: '#1d545c' }, // Astral Rift
@@ -897,6 +898,81 @@ function drawFoeBody(ctx, e, sectorIndex, flashPass = false) {
     ctx.lineWidth = 1.5;
     ctx.stroke();
     ctx.restore();
+  } else if (e.kind === 'wallmortar') {
+    // PYRE HULK Heavy Bronze Bulkhead Plasma Mortar Turret!
+    const side = e.wallSide || -1;
+    const dir = side < 0 ? 1 : -1;
+    fPoly(
+      [
+        [-dir * 32, -23],
+        [dir * 8, -19],
+        [dir * 16, -10],
+        [dir * 16, 10],
+        [dir * 8, 19],
+        [-dir * 32, 23],
+      ],
+      fGrad('#8f4c32', '#542619', '#24100b', false),
+      INK,
+      2.4,
+    );
+    if (flashPass) return;
+    hazard(ctx, side < 0 ? -24 : 4, -17, 20, 5, '#ffaa48');
+    hazard(ctx, side < 0 ? -24 : 4, 12, 20, 5, '#ffaa48');
+    ctx.save();
+    ctx.rotate(e.turretAngle ?? (side < 0 ? 0.25 : Math.PI - 0.25));
+    // Wide flared plasma mortar launcher tube
+    poly(ctx, [[0, -9], [22, -11], [24, -6], [24, 6], [22, 11], [0, 9]], '#6e3622', INK, 2);
+    ctx.fillStyle = '#ff9848';
+    ctx.fillRect(16, -6.5, 6, 13);
+    ctx.fillStyle = '#381a12';
+    ctx.beginPath();
+    ctx.arc(0, 0, 10.5, 0, TAU);
+    ctx.fill();
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.fillStyle = '#ffd26b';
+    ctx.beginPath();
+    ctx.arc(2.5, 0, 3.8, 0, TAU);
+    ctx.fill();
+    ctx.restore();
+  } else if (e.kind === 'wallreactor') {
+    // PYRE HULK Unstable Glowing Wall Reactor Cell — shoot for massive AoE blast!
+    const side = e.wallSide || -1;
+    const dir = side < 0 ? 1 : -1;
+    fPoly(
+      [
+        [-dir * 30, -24],
+        [dir * 8, -20],
+        [dir * 18, -10],
+        [dir * 18, 10],
+        [dir * 8, 20],
+        [-dir * 30, 24],
+      ],
+      fGrad('#783a24', '#401c13', '#1c0b08', false),
+      INK,
+      2.3,
+    );
+    if (flashPass) return;
+    const pulse = 0.72 + 0.28 * Math.sin(age * 11);
+    ctx.fillStyle = `rgba(255, 168, 56, ${0.85 * pulse})`;
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.arc(dir * 3, 0, 11, 0, TAU);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#fff5d4';
+    ctx.beginPath();
+    ctx.arc(dir * 3, 0, 5.2 * pulse, 0, TAU);
+    ctx.fill();
+    // Cage containment bars over glowing core
+    ctx.strokeStyle = '#24100b';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(dir * 3 - 9, -4); ctx.lineTo(dir * 3 + 9, -4);
+    ctx.moveTo(dir * 3 - 9, 4); ctx.lineTo(dir * 3 + 9, 4);
+    ctx.stroke();
   } else if (e.kind === 'fabricator') {
     if (!flashPass) {
       flame(ctx, -14, -18, 6, 12, '#ffbe78', age);

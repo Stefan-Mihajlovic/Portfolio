@@ -13,6 +13,7 @@ import {
   computeCustomStats,
   drawSpaceBackdrop,
   drawDerelictHull,
+  drawPyreHulk,
   drawPlanets,
   loadPlanets,
   getSector,
@@ -108,56 +109,142 @@ const RIGS = {
   },
 };
 
-// Persistent Coin Bank & Per-Ship Upgrades!
+// Persistent Coin Bank & Per-Ship Armory Systems (Core + Tactical Drones & Combat Gear!)
 const UPGRADE_DEFS = [
   {
+    id: 'drone',
+    cat: 'gear',
+    tag: 'DRONE',
+    tone: 'drone',
+    name: 'Wingman Combat Drones',
+    desc: 'Permanent autonomous wingman drones orbit your ship all run and auto-fire plasma at nearby threats.',
+    costs: [320, 760, 1480],
+    stat: (l) => (l === 0 ? 'NONE → 1 DRONE' : l === 1 ? '1 DRONE → OVERCHARGED' : l === 2 ? '1 DRONE → TWIN DRONES ×2' : 'TWIN OVERCHARGED DRONES'),
+  },
+  {
+    id: 'orbs',
+    cat: 'gear',
+    tag: 'SHIELD',
+    tone: 'gold',
+    name: 'Orbital Aegis Bulwark',
+    desc: 'Start every run and every new sector with rotating golden Aegis orbs that vaporize enemy bullets (Lv 3 damages foes on contact).',
+    costs: [280, 680, 1320],
+    stat: (l) => (l < 3 ? `ORBS ${l} → ${l + 1} / SECTOR` : '3 ORBS + CONTACT SLASH'),
+  },
+  {
+    id: 'arc',
+    cat: 'gear',
+    tag: 'ARC COIL',
+    tone: 'arc',
+    name: 'Arc-Lightning Capacitor',
+    desc: 'Main cannon hits automatically discharge jagged high-voltage chain lightning to nearby enemies.',
+    costs: [340, 820, 1550],
+    stat: (l) => ['OFF → EVERY 8TH HIT', '8TH HIT → EVERY 6TH HIT', '6TH HIT → EVERY 4TH HIT', 'EVERY 4TH HIT (MAX)'][l],
+  },
+  {
+    id: 'salvage',
+    cat: 'gear',
+    tag: 'OPTICS',
+    tone: 'gold',
+    name: 'Bounty & Crit Optics',
+    desc: 'Grants Critical Strike chance (1.65× golden damage burst) and bonus coin drops from defeated enemies.',
+    costs: [240, 580, 1180],
+    stat: (l) => ['0% → 12% CRIT · +15% COINS', '12% → 22% CRIT · +30% COINS', '22% → 34% CRIT · +50% COINS', '34% CRIT · +50% COINS'][l],
+  },
+  {
+    id: 'aegisSave',
+    cat: 'gear',
+    tag: 'EMERGENCY',
+    tone: 'shield',
+    name: 'Emergency Phase Aegis',
+    desc: 'Once per sector, dropping to 1 Hull auto-triggers an invulnerable Overshield and clears nearby bullets.',
+    costs: [420, 980],
+    stat: (l) => ['OFF → 3.5s PHASE SAVE', '3.5s → 5.5s PHASE SAVE', '5.5s PHASE SAVE / SECTOR'][l],
+  },
+  {
     id: 'weapon',
+    cat: 'core',
+    tag: 'WEAPONS',
+    tone: 'gold',
     name: 'Starting Firepower',
     desc: 'Start runs at MK II → MK VI (homing seekers at MK IV, piercing bolts at MK V, twin lances at MK VI).',
     costs: [180, 420, 820, 1450, 2300],
+    stat: (l) => (l < 5 ? `START MK ${['I', 'II', 'III', 'IV', 'V'][l]} → MK ${['II', 'III', 'IV', 'V', 'VI'][l]}` : 'START AT MK VI'),
   },
   {
     id: 'hull',
+    cat: 'core',
+    tag: 'ARMOR',
+    tone: 'hull',
     name: 'Reinforced Hull',
     desc: '+1 permanent red Hull armor block per level for this ship.',
     costs: [200, 520, 1050],
+    stat: (l) => (l < 3 ? `BONUS +${l} → +${l + 1} HULL` : '+3 BONUS HULL'),
   },
   {
     id: 'shield',
+    cat: 'core',
+    tag: 'SHIELDS',
+    tone: 'shield',
     name: 'Shield Capacitors',
     desc: '+1 rechargeable Shield block per level for this ship.',
     costs: [180, 460, 920],
+    stat: (l) => (l < 3 ? `BONUS +${l} → +${l + 1} SHIELD` : '+3 BONUS SHIELDS'),
   },
   {
     id: 'thruster',
+    cat: 'core',
+    tag: 'ENGINES',
+    tone: 'drone',
     name: 'Thruster & Dash',
-    desc: '+9% speed and -14% Phase Dash cooldown per level.',
+    desc: '+9% cruise speed and -14% Phase Dash cooldown per level.',
     costs: [150, 380, 780],
+    stat: (l) => (l < 3 ? `+${l * 9}% → +${(l + 1) * 9}% SPEED` : '+27% SPEED · RAPID DASH'),
   },
   {
     id: 'nova',
+    cat: 'core',
+    tag: 'CORE',
+    tone: 'arc',
     name: 'Nova & Magnet Core',
     desc: '+20% starting Nova charge and +35% wider loot magnet per level.',
     costs: [160, 400, 820],
+    stat: (l) => (l < 3 ? `START ${25 + l * 20}% → ${Math.min(100, 25 + (l + 1) * 20)}% NOVA` : '85% NOVA · WIDE MAGNET'),
   },
   {
     id: 'cooling',
+    cat: 'core',
+    tag: 'CRYO',
+    tone: 'arc',
     name: 'Cryo Cooling Core',
     desc: 'Reduces weapon heat buildup & boosts cooling per level. Level 4 eliminates overheating completely.',
     costs: [900, 2100, 4200, 7500],
+    stat: (l) => ['100% → 78% HEAT', '78% → 56% HEAT', '56% → 34% HEAT', '34% → ZERO OVERHEAT', 'ZERO OVERHEAT (CRYO)'][l],
   },
 ];
 
 const MILESTONE_DEFS = [
-  { id: 'sector2', label: 'Reach Sector 02 (Caldera Belt)', reward: 75 },
-  { id: 'sector3', label: 'Reach Sector 03 (Opal Expanse)', reward: 120 },
+  { id: 'sector2', label: 'Reach Sector 02 (Titan Wreck)', reward: 75 },
+  { id: 'sector3', label: 'Reach Sector 03 (Caldera Belt)', reward: 120 },
   { id: 'bosses3', label: 'Defeat 3 Flagships (total)', reward: 100 },
   { id: 'flawless', label: 'Flawless Boss Clear (no hit)', reward: 150 },
   { id: 'combo5', label: 'Reach ×5.0 Combo Multiplier', reward: 90 },
   { id: 'wave10', label: 'Reach Wave 10', reward: 160 },
 ];
 
-const emptyShipUpgrades = () => ({ weapon: 0, hull: 0, shield: 0, thruster: 0, nova: 0, cooling: 0 });
+const emptyShipUpgrades = () => ({
+  weapon: 0,
+  hull: 0,
+  shield: 0,
+  thruster: 0,
+  nova: 0,
+  cooling: 0,
+  drone: 0,
+  orbs: 0,
+  arc: 0,
+  salvage: 0,
+  aegisSave: 0,
+});
 let meta = {
   coins: 0,
   overclock: false,
@@ -298,6 +385,11 @@ function getEffectiveRig(key = selectedRig) {
   const base = getBaseRig(key);
   const u = meta.ships[key] || emptyShipUpgrades();
   const coolLvl = clamp(u.cooling || 0, 0, 4);
+  const droneLvl = clamp(u.drone || 0, 0, 3);
+  const orbLvl = clamp(u.orbs || 0, 0, 3);
+  const arcLvl = clamp(u.arc || 0, 0, 3);
+  const salvageLvl = clamp(u.salvage || 0, 0, 3);
+  const saveLvl = clamp(u.aegisSave || 0, 0, 2);
   return {
     ...base,
     hull: base.hull + u.hull,
@@ -311,6 +403,16 @@ function getEffectiveRig(key = selectedRig) {
     heatScale: [1, 0.78, 0.56, 0.34, 0][coolLvl],
     coolScale: [1, 1.2, 1.45, 1.75, 2.5][coolLvl],
     noOverheat: coolLvl >= 4,
+    permDrones: droneLvl >= 3 ? 2 : droneLvl >= 1 ? 1 : 0,
+    droneRate: droneLvl >= 2 ? 0.31 : 0.44,
+    droneDmg: droneLvl >= 2 ? 1.55 : 1.15,
+    permOrbs: orbLvl,
+    orbContactDmg: orbLvl >= 3,
+    arcEvery: [0, 8, 6, 4][arcLvl],
+    arcDmg: [0, 1.8, 2.5, 3.4][arcLvl],
+    critChance: [0, 0.12, 0.22, 0.34][salvageLvl],
+    bountyChance: [0, 0.15, 0.3, 0.5][salvageLvl],
+    emergencySaveDur: [0, 3.5, 5.5][saveLvl],
   };
 }
 
@@ -597,6 +699,7 @@ let teslaTime = 0;
 let ricochetTime = 0;
 let cryoShotTime = 0;
 let aegisOrbCount = 0;
+let emergencyAegisUsed = false;
 let playerBlackHole = null;
 let weaponOvercharge = 0;
 const getOverchargeMult = () => 1 + weaponOvercharge * 0.11;
@@ -900,9 +1003,11 @@ function draw() {
   }
   ctx.restore();
 
-  // TITAN WRECK (Derelict Interior): Solid shattered dreadnought hull rendered ABOVE stars so stars shine cleanly through torn hull breaches!
+  // TITAN WRECK & PYRE HULK: Solid shattered dreadnought interiors rendered ABOVE stars so stars shine through torn hull breaches!
   if (!intro && sector.dimension === 'derelict') {
     drawDerelictHull(ctx, w, h, travel, pan, warpFactor);
+  } else if (!intro && sector.dimension === 'pyreHulk') {
+    drawPyreHulk(ctx, w, h, travel, pan, warpFactor);
   }
 
   // Perspective speed motes
@@ -922,7 +1027,7 @@ function draw() {
   }
   ctx.globalAlpha = 1;
 
-  // Selected ship actively patrols across Main Menu space — and flies left into the live Blueprint Forge dock!
+  // Selected ship actively patrols across Main Menu space — and docks live in Ship Forge!
   if (intro || forgeActive || forgeBlend > 0.01) {
     if (!introShip.ready && w && h) {
       introShip.x = w * 0.72;
@@ -935,7 +1040,7 @@ function draw() {
     const forgeSize = desktopForge ? Math.min(w * 0.16, h * 0.27, 174) : Math.min(w * 0.32, h * 0.19, 126);
     const size = baseSize + (forgeSize - baseSize) * forgeBlend;
 
-    // Sweeping wingtip contrails (fade gently as the ship settles into holographic inspection dock)
+    // Sweeping wingtip contrails (fade gently as the ship settles into Forge holographic inspection dock)
     const trailAlpha = clamp(1 - forgeBlend * 1.15, 0, 1);
     if (trailAlpha > 0.02) {
       for (const trail of introShip.trails) {
@@ -954,7 +1059,7 @@ function draw() {
       ctx.globalAlpha = 1;
     }
 
-    // Live holographic orbital reticle & scan rings around the docked ship
+    // Live holographic Forge orbital reticle & scan rings around the docked ship
     if (forgeBlend > 0.03) {
       ctx.save();
       ctx.translate(introShip.x, introShip.y);
@@ -1050,7 +1155,7 @@ function draw() {
     }
 
     paintShip(introShip.x, introShip.y, size, introShip.heading, forgeBlend > 0.5 ? 1.15 : 1.35, selectedRig, {
-      tier: getEffectiveRig().startWeapon,
+      tier: getEffectiveRig(selectedRig).startWeapon,
       roll: introShip.roll,
       muzzle: introShip.muzzle,
       recoil: introShip.recoil,
@@ -1550,10 +1655,11 @@ function draw() {
     ctx.stroke();
     ctx.restore();
   }
+  const activeDroneCount = (droneTime > 0 ? droneCount : 0) + (getEffectiveRig().permDrones || 0);
   if (mode === 'playing' && hull > 0 && playerDying <= 0 && !warp) {
-    if (droneTime > 0 && droneCount > 0) {
-      for (let i = 0; i < droneCount; i++) {
-        const ang = time * 2.5 + i * Math.PI;
+    if (activeDroneCount > 0) {
+      for (let i = 0; i < activeDroneCount; i++) {
+        const ang = time * 2.5 + (i * TAU) / activeDroneCount;
         const dx = player.x + Math.cos(ang) * 42;
         const dy = player.y + Math.sin(ang) * 28;
         ctx.save();
@@ -2766,16 +2872,25 @@ function killEnemy(e) {
       popups.push({ x: e.x, y: e.y - 20, text: 'CRYO FREEZE!', color: '#b8f0ff', life: 0.9, maxLife: 0.9, size: 12 });
     }
   }
-  // Volatile Derelict Core: massive AoE chain-blast damaging nearby enemies!
-  if (e.kind === 'volatile') {
-    addShake(11);
-    triggerHitstop(0.045);
+  // Volatile Derelict Core OR Pyre Hulk Wall Reactor Cell: massive AoE chain-blast!
+  if (e.kind === 'volatile' || e.kind === 'wallreactor') {
+    const isReactor = e.kind === 'wallreactor';
+    const blastR = isReactor ? 225 : 155;
+    addShake(isReactor ? 14 : 11);
+    triggerHitstop(0.05);
     sound.effect('nova');
+    shockwaves.push({ x: e.x, y: e.y, radius: blastR, color: isReactor ? '#ffaa48' : '#ff8c54', life: 0.44, maxLife: 0.44 });
+    if (isReactor) {
+      for (const s of shots) {
+        if (s.hostile && Math.hypot(s.x - e.x, s.y - e.y) < blastR) s.dead = true;
+      }
+      popups.push({ x: e.x + (e.wallSide < 0 ? 54 : -54), y: e.y - 16, text: 'CORE BLAST!', color: '#ffd66b', life: 1.0, maxLife: 1.0, size: 13 });
+    }
     let blasted = 0;
     for (const foe of enemies) {
       if (foe === e || foe.dead || foe.kind === 'boss') continue;
-      if (Math.hypot(foe.x - e.x, foe.y - e.y) < 155 + foe.r) {
-        foe.hp -= 7;
+      if (Math.hypot(foe.x - e.x, foe.y - e.y) < blastR + foe.r) {
+        foe.hp -= isReactor ? 9.5 : 7;
         foe.flash = 0.16;
         if (foe.hp <= 0) killEnemy(foe);
         blasted++;
@@ -3321,7 +3436,8 @@ function launch() {
   teslaTime = 0;
   ricochetTime = 0;
   cryoShotTime = 0;
-  aegisOrbCount = 0;
+  aegisOrbCount = rig.permOrbs || 0;
+  emergencyAegisUsed = false;
   playerBlackHole = null;
   if (contractHud) contractHud.hidden = true;
   overclockHudBadge.hidden = !meta.overclock;
@@ -3421,15 +3537,36 @@ function hitPlayer() {
       triggerHitstop(0.08);
       burst(player, '#ff5c4d', true);
       shockwaves.push({ x: player.x, y: player.y, radius: 150, color: '#ff5c4d', life: 0.38, maxLife: 0.38 });
-      popups.push({
-        x: player.x,
-        y: player.y - 26,
-        text: 'HULL BREACH',
-        color: '#ff7d6b',
-        life: 0.95,
-        maxLife: 0.95,
-        size: 13,
-      });
+      // Emergency Phase Aegis Armory upgrade: auto-activates Overshield & clears nearby bullets at 1 Hull once per sector!
+      const saveDur = getEffectiveRig().emergencySaveDur || 0;
+      if (hull === 1 && saveDur > 0 && !emergencyAegisUsed) {
+        emergencyAegisUsed = true;
+        overshieldTime = Math.max(overshieldTime, saveDur);
+        for (const s of shots) {
+          if (s.hostile && Math.hypot(s.x - player.x, s.y - player.y) < 220) s.dead = true;
+        }
+        shockwaves.push({ x: player.x, y: player.y, radius: 220, color: '#7ee6ff', life: 0.45, maxLife: 0.45 });
+        sound.effect('overshield');
+        popups.push({
+          x: player.x,
+          y: player.y - 30,
+          text: 'EMERGENCY PHASE AEGIS!',
+          color: '#9bf3f7',
+          life: 1.25,
+          maxLife: 1.25,
+          size: 14,
+        });
+      } else {
+        popups.push({
+          x: player.x,
+          y: player.y - 26,
+          text: 'HULL BREACH',
+          color: '#ff7d6b',
+          life: 0.95,
+          maxLife: 0.95,
+          size: 13,
+        });
+      }
     } else {
       // Dramatic multi-stage ship explosion sequence before transitioning to Game Over!
       playerDying = reducedMotion.matches ? 0.55 : 1.45;
@@ -3822,17 +3959,25 @@ function update(dt) {
     boostRing = null;
   }
 
-  // TITAN WRECK (Derelict Interior): Destructible Bulkhead Wall Turrets & Arc-Coils bolted to the broken hull walls!
-  if (secDim === 'derelict' && !warp && !boss && spawnCount < nextBossAtSpawn) {
+  // TITAN WRECK & PYRE HULK: Destructible Bulkhead Wall Defenses bolted to the broken hull walls!
+  if ((secDim === 'derelict' || secDim === 'pyreHulk') && !warp && !boss && spawnCount < nextBossAtSpawn) {
     wallTurretTimer -= worldDt;
     if (wallTurretTimer <= 0) {
       wallTurretTimer = between(3.1, 4.6);
-      const activeWalls = enemies.filter((e) => !e.dead && (e.kind === 'wallturret' || e.kind === 'arcpylon')).length;
+      const activeWalls = enemies.filter(
+        (e) => !e.dead && (e.kind === 'wallturret' || e.kind === 'arcpylon' || e.kind === 'wallmortar' || e.kind === 'wallreactor'),
+      ).length;
       if (activeWalls < 3) {
         const side = Math.random() < 0.5 ? -1 : 1;
         const roll = Math.random();
-        const kind = roll < 0.34 ? 'arcpylon' : 'wallturret';
-        const wallMode = roll >= 0.68 ? 'laser' : 'autocannon';
+        let kind = 'wallturret';
+        let wallMode = 'autocannon';
+        if (secDim === 'pyreHulk') {
+          kind = roll < 0.45 ? 'wallreactor' : 'wallmortar';
+        } else {
+          kind = roll < 0.34 ? 'arcpylon' : 'wallturret';
+          wallMode = roll >= 0.68 ? 'laser' : 'autocannon';
+        }
         enemies.push(
           createEnemy(kind, side < 0 ? 28 : w - 28, -26, currentWave, {
             wallSide: side,
@@ -3847,13 +3992,13 @@ function update(dt) {
     }
   }
 
-  // Caldera Belt, Eclipse Corona, Event Horizon (molten meteors) & Titan Wreck (drifting broken hull wreckage slabs!)
-  if ((secDim === 'caldera' || secDim === 'corona' || secDim === 'singularity' || secDim === 'derelict') && !warp && !boss) {
+  // Caldera Belt, Eclipse Corona, Event Horizon (molten meteors) & Titan Wreck / Pyre Hulk (drifting hull wreckage slabs!)
+  if ((secDim === 'caldera' || secDim === 'corona' || secDim === 'singularity' || secDim === 'derelict' || secDim === 'pyreHulk') && !warp && !boss) {
     meteorTimer -= worldDt;
     if (meteorTimer <= 0) {
-      meteorTimer = between(secDim === 'derelict' ? 3.8 : secDim === 'caldera' ? 4.4 : 3.6, secDim === 'caldera' ? 6.2 : 5.4);
+      meteorTimer = between(secDim === 'derelict' || secDim === 'pyreHulk' ? 3.8 : secDim === 'caldera' ? 4.4 : 3.6, secDim === 'caldera' ? 6.2 : 5.4);
       const fromLeft = Math.random() < 0.5;
-      const isWreck = secDim === 'derelict';
+      const isWreck = secDim === 'derelict' || secDim === 'pyreHulk';
       const m = createEnemy('rock', fromLeft ? -18 : w + 18, between(40, h * 0.32), currentWave, {
         r: between(isWreck ? 16 : 14, isWreck ? 22 : 19),
         hp: isWreck ? 3 : 2,
@@ -3939,10 +4084,12 @@ function update(dt) {
       }
     }
   }
-  // Active Lightning Arcs + Orbital Wingman Drones auto-fire
+  // Active Lightning Arcs + Orbital Wingman Drones auto-fire (temporary drop + permanent Armory drones!)
   for (const arc of lightningArcs) arc.life -= dt;
-  lightningArcs = lightningArcs.filter((a) => a.life > 0);
-  if (!warp && hull > 0 && playerDying <= 0 && droneTime > 0 && droneCount > 0) {
+  compactInPlace(lightningArcs, (a) => a.life > 0);
+  const effRigNow = getEffectiveRig();
+  const totalDrones = (droneTime > 0 ? droneCount : 0) + (effRigNow.permDrones || 0);
+  if (!warp && hull > 0 && playerDying <= 0 && totalDrones > 0) {
     droneTimer -= dt;
     if (droneTimer <= 0) {
       let target = null;
@@ -3956,9 +4103,9 @@ function update(dt) {
         }
       }
       if (target) {
-        droneTimer = 0.44;
-        for (let i = 0; i < droneCount; i++) {
-          const ang = time * 2.5 + i * Math.PI;
+        droneTimer = effRigNow.droneRate || 0.44;
+        for (let i = 0; i < totalDrones; i++) {
+          const ang = time * 2.5 + (i * TAU) / totalDrones;
           const dx = player.x + Math.cos(ang) * 42;
           const dy = player.y + Math.sin(ang) * 28;
           const aim = Math.atan2(target.x - dx, target.y - dy);
@@ -3968,7 +4115,7 @@ function update(dt) {
             r: 3.6,
             vx: Math.sin(aim) * 580,
             vy: Math.cos(aim) * 580,
-            dmg: 1.15 * (1 + weaponOvercharge * 0.1),
+            dmg: (effRigNow.droneDmg || 1.15) * (1 + weaponOvercharge * 0.1),
             hostile: false,
             bouncesLeft: ricochetTime > 0 ? 1 : 0,
           });
@@ -4099,6 +4246,10 @@ function update(dt) {
         sectorIndex = warp.nextSector;
         sound.setSector(sectorIndex);
         pickups = [];
+        // Recharge permanent Armory Aegis Orbs & Emergency Phase Shield on every new sector!
+        const secRig = getEffectiveRig();
+        if (secRig.permOrbs > aegisOrbCount) aegisOrbCount = secRig.permOrbs;
+        emergencyAegisUsed = false;
       }
       if (warp.t >= dur) {
         warp.phase = 'arrive';
@@ -5052,26 +5203,35 @@ function update(dt) {
         }
         if (e.hpTrail === undefined) e.hpTrail = e.hp;
         const shieldedMult = e.shieldedBy && !e.shieldedBy.dead ? 0.25 : 1;
-        e.hp = Math.max(0, e.hp - (s.dmg || 1) * shieldedMult);
+        const hitRig = getEffectiveRig();
+        const isCrit = hitRig.critChance > 0 && Math.random() < hitRig.critChance;
+        const dmgDone = (s.dmg || 1) * shieldedMult * (isCrit ? 1.65 : 1);
+        e.hp = Math.max(0, e.hp - dmgDone);
         e.flash = 0.13;
+        if (isCrit && e.kind !== 'rock' && e.kind !== 'mine') {
+          popups.push({ x: s.x, y: s.y - 12, text: 'CRIT!', color: '#ffe082', life: 0.48, maxLife: 0.48, size: 11 });
+        }
         if (cryoShotTime > 0 && e.kind !== 'rock' && e.kind !== 'mine') {
           e.frozen = Math.max(e.frozen || 0, 1.8);
         }
-        // Tesla Chain Coil Drop: every 2nd hit arcs jagged cyan lightning to 2 nearby foes!
-        if (teslaTime > 0) {
+        // Tesla Chain Coil Drop OR Permanent Armory Arc-Lightning Capacitor!
+        const arcNeed = teslaTime > 0 ? 2 : hitRig.arcEvery || 0;
+        if (arcNeed > 0) {
           arcHitCounter++;
-          if (arcHitCounter >= 2) {
+          if (arcHitCounter >= arcNeed) {
             arcHitCounter = 0;
+            const maxChains = teslaTime > 0 ? 2 : 1;
+            const arcDmg = (teslaTime > 0 ? 1.6 : hitRig.arcDmg || 1.8) * (1 + weaponOvercharge * 0.1);
             let chained = 0;
             for (const other of enemies) {
               if (other === e || other.dead || other === boss || other.kind === 'mine') continue;
-              if (Math.hypot(other.x - e.x, other.y - e.y) < 175) {
+              if (Math.hypot(other.x - e.x, other.y - e.y) < 185) {
                 lightningArcs.push({ x1: e.x, y1: e.y, x2: other.x, y2: other.y, life: 0.18, maxLife: 0.18 });
-                other.hp -= 1.6 * (1 + weaponOvercharge * 0.1);
+                other.hp -= arcDmg;
                 other.flash = 0.12;
                 if (other.hp <= 0) killEnemy(other);
                 chained++;
-                if (chained >= 2) break;
+                if (chained >= maxChains) break;
               }
             }
           }
@@ -5079,15 +5239,37 @@ function update(dt) {
         if (e.hp > 0) {
           spawnHitFeedback(s.x, s.y, e, s);
         } else {
+          if (hitRig.bountyChance > 0 && e.kind !== 'rock' && Math.random() < hitRig.bountyChance) {
+            dropShards(e.x, e.y, 2, true);
+          }
           killEnemy(e);
         }
       }
     }
   }
 
-  // Enemy hull collision with player (Overshield rams enemies for heavy damage!)
+  // Enemy hull collision with player (Overshield rams enemies + Lv 3 Aegis Orbs slash nearby foes!)
+  const orbSlash = aegisOrbCount > 0 && getEffectiveRig().orbContactDmg;
   for (const e of enemies) {
     if (e.dead || (e === boss && (e.entering > 0 || e.dying > 0))) continue;
+    if (orbSlash && e !== boss) {
+      let slashed = false;
+      for (let i = 0; i < aegisOrbCount; i++) {
+        const ang = -time * 3.2 + (i * TAU) / Math.max(1, aegisOrbCount);
+        const ox = player.x + Math.cos(ang) * 34;
+        const oy = player.y + Math.sin(ang) * 34;
+        if (Math.hypot(e.x - ox, e.y - oy) < e.r + 14) {
+          e.hp -= 2.4 * dt * 10;
+          e.flash = 0.12;
+          if (e.hp <= 0) {
+            killEnemy(e);
+            slashed = true;
+            break;
+          }
+        }
+      }
+      if (slashed || e.dead) continue;
+    }
     const hitDist = overshieldTime > 0 ? 28 + e.r : player.r + e.r;
     if (Math.hypot(player.x - e.x, player.y - e.y) < hitDist && player.dashTime <= 0) {
       if (overshieldTime > 0) {
@@ -5379,19 +5561,21 @@ function updateIntroFlight(dt) {
     introShip.ready = true;
   }
 
-  // Smoothly blend between orbital patrol (0) and left-side live Forge dock (1)
+  // Smoothly blend between orbital patrol (0) and centered Forge inspection dock (1)
   const targetBlend = forgeActive ? 1 : 0;
   forgeBlend += (targetBlend - forgeBlend) * (1 - Math.exp(-dt * 5.2));
   if (Math.abs(targetBlend - forgeBlend) < 0.002) forgeBlend = targetBlend;
 
-  // Calm autonomous outer orbit vs crisp left-side holographic showcase dock
+  // Calm autonomous outer orbit vs Forge inspection dock (slides dynamically opposite active drawer!)
   const orbitA = introTime * 0.44;
   const orbitX = w * (0.5 + Math.cos(orbitA) * (portrait ? 0.35 : 0.39));
   const orbitY = portrait
     ? h * (0.17 + Math.sin(orbitA * 2) * 0.055)
     : h * (0.2 + Math.sin(orbitA * 2) * 0.08);
   const activeSide = activeForgeSlot ? FORGE_SLOTS[activeForgeSlot]?.side : null;
-  const dockX = desktopForge ? w * (activeSide === 'left' ? 0.68 : activeSide === 'right' ? 0.32 : 0.5) : w * 0.5;
+  const dockX = desktopForge
+    ? w * (activeSide === 'left' ? 0.68 : activeSide === 'right' ? 0.32 : 0.5)
+    : w * 0.5;
   let dockY = h * 0.48 + Math.sin(introTime * 1.9) * 4.5;
   if (!desktopForge) {
     // Dynamically center the live ship inside the exact open space between the mobile HUD & callout cards!

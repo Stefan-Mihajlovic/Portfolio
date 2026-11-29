@@ -29,6 +29,8 @@ const scores = {
   fabricator: 270,
   wallturret: 195,
   arcpylon: 185,
+  wallmortar: 215,
+  wallreactor: 140,
   mine: 25,
 };
 
@@ -138,12 +140,12 @@ export const waveLength = 15.0;
 export function createEnemy(kind, x, y, wave, overrides = {}) {
   const tier = Math.max(0, wave - 1);
   const overclock = Boolean(overrides.overclock);
-  const sec = (overrides.sectorIndex || 0) % 9;
+  const sec = (overrides.sectorIndex || 0) % 10;
   // Asymptotic speed curve: climbs smoothly toward ~1.38x (+14% in Overclock, +7% in Eclipse, +10% in Event Horizon)
   const speed =
     (1 + 0.38 * (1 - Math.exp(-tier * 0.16))) *
     (overclock ? 1.14 : 1) *
-    (sec === 4 ? 1.07 : sec === 8 ? 1.1 : 1);
+    (sec === 5 ? 1.07 : sec === 9 ? 1.1 : 1);
   // Smoothly escalating HP across ALL enemy tiers so higher waves stay engaging even at MK V–VII!
   const hpMult = (1 + tier * 0.24 + Math.log2(1 + tier * 0.65) * 0.35) * (overclock ? 1.2 : 1);
 
@@ -176,6 +178,8 @@ export function createEnemy(kind, x, y, wave, overrides = {}) {
     fabricator: 25,
     wallturret: 21,
     arcpylon: 19,
+    wallmortar: 22,
+    wallreactor: 21,
     mine: 10,
   };
   const cruiseMap = {
@@ -207,6 +211,8 @@ export function createEnemy(kind, x, y, wave, overrides = {}) {
     fabricator: 52,
     wallturret: 72,
     arcpylon: 72,
+    wallmortar: 72,
+    wallreactor: 72,
     mine: 36,
   };
   const baseHp = {
@@ -238,6 +244,8 @@ export function createEnemy(kind, x, y, wave, overrides = {}) {
     fabricator: 11.5,
     wallturret: 5.6,
     arcpylon: 4.8,
+    wallmortar: 6.5,
+    wallreactor: 3.2,
     mine: 2,
   };
   const shardMap = {
@@ -269,6 +277,8 @@ export function createEnemy(kind, x, y, wave, overrides = {}) {
     fabricator: 7,
     wallturret: 5,
     arcpylon: 5,
+    wallmortar: 6,
+    wallreactor: 7,
     mine: 1,
   };
   const r = overrides.r ?? rMap[kind] ?? 16;
@@ -376,8 +386,8 @@ export function spawnFormation(enemies, w, wave, beat, playerX, opts = {}) {
       dir,
       overclock,
       sectorIndex,
-      molten: type === 'rock' && (sectorIndex % 9 === 2 || sectorIndex % 9 === 4),
-      cryo: type === 'rock' && sectorIndex % 9 === 6,
+      molten: type === 'rock' && (sectorIndex % 10 === 2 || sectorIndex % 10 === 3 || sectorIndex % 10 === 5),
+      cryo: type === 'rock' && sectorIndex % 10 === 7,
       ...extra,
     });
     enemies.push(foe);
@@ -431,7 +441,7 @@ export function spawnFormation(enemies, w, wave, beat, playerX, opts = {}) {
     }
     add('rock', gapLane + (gapLane > 0.5 ? -0.22 : 0.22), 0.72, -side, { r: 24 });
     add(wave >= 3 ? 'sniper' : 'lancer', gapLane, 0.48, side, { holdY: 0.17, fireIn: 1.3 });
-    if (sectorIndex % 9 === 1 || sectorIndex % 9 === 7 || wave >= 3) {
+    if (sectorIndex % 10 === 1 || sectorIndex % 10 === 3 || sectorIndex % 10 === 8 || wave >= 3) {
       add('volatile', Math.max(0.18, Math.min(0.82, 1 - gapLane)), 0.32, side);
     }
   } else if (kind === 'volatileRocks') {
@@ -1283,6 +1293,53 @@ export function flyEnemy(e, rawDt, w, h, player, shots, sound, enemies, ionWind 
         sound.effect('sniperLock');
       }
     }
+    return;
+  }
+
+  if (e.kind === 'wallmortar') {
+    // PYRE HULK Heavy Bulkhead Plasma Mortar — bolted to the molten reactor wall, lobs timed cluster bombs!
+    const side = e.wallSide || -1;
+    e.x = side < 0 ? 29 : w - 29;
+    e.y += (e.vy || 72) * dt;
+    const rawAng = Math.atan2(player.y - e.y, player.x - e.x);
+    if (e.turretAngle === undefined) e.turretAngle = side < 0 ? 0.25 : Math.PI - 0.25;
+    let diff = rawAng - e.turretAngle;
+    while (diff > Math.PI) diff -= Math.PI * 2;
+    while (diff < -Math.PI) diff += Math.PI * 2;
+    e.turretAngle += diff * (1 - Math.exp(-dt * 4.0));
+    if (e.y > 40 && e.y < h - 90) {
+      e.fireIn -= dt;
+      if (e.fireIn <= 0) {
+        const a = e.turretAngle;
+        const spd = 165;
+        const vx = Math.cos(a) * spd;
+        const vy = Math.sin(a) * spd;
+        shots.push({
+          x: e.x + Math.cos(a) * 20,
+          y: e.y + Math.sin(a) * 20,
+          r: 6.8,
+          vx,
+          vy,
+          hostile: true,
+          cluster: true,
+          clusterFuse: 1.18,
+          clusterMaxFuse: 1.18,
+          clusterAngle: Math.atan2(vx, vy),
+          clusterCount: 6,
+          color: '#ff9648',
+        });
+        sound.effect('cluster');
+        e.fireIn = Math.max(2.1, 2.85 / e.threat);
+      }
+    }
+    return;
+  }
+
+  if (e.kind === 'wallreactor') {
+    // PYRE HULK Unstable Wall Reactor Cell — shoot it to detonate a massive 220px AoE shockwave clearing foes & bullets!
+    const side = e.wallSide || -1;
+    e.x = side < 0 ? 26 : w - 26;
+    e.y += (e.vy || 72) * dt;
     return;
   }
 
