@@ -23,6 +23,10 @@ const scores = {
   bomber: 245,
   phantom: 190,
   healer: 235,
+  sawblade: 170,
+  railgunner: 255,
+  teslaorb: 215,
+  fabricator: 270,
   mine: 25,
 };
 
@@ -43,56 +47,56 @@ const WAVE_ARCHETYPES = [
     title: 'COMBINED ASSAULT',
     tone: 'teal',
     cadenceMult: 1.0,
-    pool: ['echelon', 'sideRibbon', 'shieldFortress', 'orbiterRing', 'turretCrossfire', 'clusterSiege', 'gravityTrap', 'courier', 'healerPhalanx'],
+    pool: ['echelon', 'sideRibbon', 'shieldFortress', 'teslaGrid', 'orbiterRing', 'turretCrossfire', 'sawbladeCross', 'courier', 'healerPhalanx'],
   },
   {
     id: 'blitz',
     title: 'FLANKER BLITZ',
     tone: 'teal',
     cadenceMult: 1.28,
-    pool: ['sideRibbon', 'pincerFlank', 'crossWeave', 'pincerStrike', 'sideRibbon', 'courier'],
+    pool: ['sideRibbon', 'sawbladeCross', 'pincerFlank', 'crossWeave', 'pincerStrike', 'courier'],
   },
   {
     id: 'canyon',
     title: 'ASTEROID CANYON',
     tone: 'gold',
     cadenceMult: 1.12,
-    pool: ['asteroidRiver', 'volatileRocks', 'sniperRun', 'gravityTrap', 'railSniper', 'courier'],
+    pool: ['asteroidRiver', 'volatileRocks', 'railBarrage', 'sniperRun', 'gravityTrap', 'courier'],
   },
   {
     id: 'gauntlet',
     title: 'LASER GAUNTLET',
     tone: 'teal',
     cadenceMult: 0.96,
-    pool: ['laserLink', 'prismCorridor', 'turretCrossfire', 'crossLaserGate', 'orbiterRing', 'mineSweep'],
+    pool: ['laserLink', 'railBarrage', 'prismCorridor', 'teslaGrid', 'crossLaserGate', 'orbiterRing'],
   },
   {
     id: 'convoy',
     title: 'TREASURE CONVOY',
     tone: 'gold',
     cadenceMult: 0.95,
-    pool: ['sideRibbon', 'treasureConvoy', 'shieldFortress', 'healerPhalanx', 'pincerFlank', 'anchorBattery'],
+    pool: ['sideRibbon', 'treasureConvoy', 'fabricatorWing', 'shieldFortress', 'healerPhalanx', 'pincerFlank'],
   },
   {
     id: 'ambush',
     title: 'PHANTOM AMBUSH',
     tone: 'warn',
     cadenceMult: 1.08,
-    pool: ['blinkAmbush', 'gravityTrap', 'phantomSniper', 'pincerFlank', 'swarmDrop', 'clusterSiege'],
+    pool: ['blinkAmbush', 'sawbladeCross', 'gravityTrap', 'phantomSniper', 'fabricatorWing', 'teslaGrid'],
   },
   {
     id: 'ace',
     title: 'ACE INTERCEPT',
     tone: 'warn',
     cadenceMult: 0.88,
-    pool: ['sideRibbon', 'aceDuel', 'echelon', 'pincerFlank', 'courier', 'sniperRun'],
+    pool: ['sideRibbon', 'aceDuel', 'railBarrage', 'sawbladeCross', 'courier', 'sniperRun'],
   },
   {
     id: 'fortress',
     title: 'SIEGE FORTRESS',
     tone: 'warn',
     cadenceMult: 0.92,
-    pool: ['shieldFortress', 'turretCrossfire', 'gravityTrap', 'healerPhalanx', 'volatileRocks', 'clusterSiege'],
+    pool: ['shieldFortress', 'fabricatorWing', 'turretCrossfire', 'teslaGrid', 'volatileRocks', 'clusterSiege'],
   },
 ];
 
@@ -164,6 +168,10 @@ export function createEnemy(kind, x, y, wave, overrides = {}) {
     bomber: 24,
     phantom: 16,
     healer: 19,
+    sawblade: 19,
+    railgunner: 22,
+    teslaorb: 19,
+    fabricator: 25,
     mine: 10,
   };
   const cruiseMap = {
@@ -189,6 +197,10 @@ export function createEnemy(kind, x, y, wave, overrides = {}) {
     bomber: 56,
     phantom: 98,
     healer: 68,
+    sawblade: 142,
+    railgunner: 66,
+    teslaorb: 78,
+    fabricator: 52,
     mine: 36,
   };
   const baseHp = {
@@ -214,6 +226,10 @@ export function createEnemy(kind, x, y, wave, overrides = {}) {
     bomber: 9.5,
     phantom: 4.2,
     healer: 6.5,
+    sawblade: 4.8,
+    railgunner: 8.5,
+    teslaorb: 6.0,
+    fabricator: 11.5,
     mine: 2,
   };
   const shardMap = {
@@ -239,6 +255,10 @@ export function createEnemy(kind, x, y, wave, overrides = {}) {
     bomber: 7,
     phantom: 5,
     healer: 6,
+    sawblade: 5,
+    railgunner: 6,
+    teslaorb: 5,
+    fabricator: 7,
     mine: 1,
   };
   const r = overrides.r ?? rMap[kind] ?? 16;
@@ -577,6 +597,25 @@ export function spawnFormation(enemies, w, wave, beat, playerX, opts = {}) {
     add('sniper', side > 0 ? 0.2 : 0.8, 0, side, { holdY: 0.17, fireIn: 1.3 });
     add('phantom', side > 0 ? 0.76 : 0.24, 0.2, -side, { fireIn: 1.65 });
     add('orbiter', 0.5, 0.75, side, { holdY: 0.26, fireIn: 1.5 });
+  } else if (kind === 'sawbladeCross') {
+    // NEW: Spinning Sawblade interceptors slashing diagonally across mid-field!
+    add('sawblade', 0.18, 0, 1);
+    add('sawblade', 0.82, 0.35, -1);
+    add('kite', 0.5, 0.6, side, { fireIn: 1.45 });
+  } else if (kind === 'railBarrage') {
+    // NEW: Heavy Rail-Cruiser(s) locking twin parallel cyan rail corridors + flanker!
+    add('railgunner', center, 0, side, { holdY: 0.18, fireIn: 1.35 });
+    if (wave >= 4) add('railgunner', 1 - center, 0.45, -side, { holdY: 0.22, fireIn: 2.25 });
+    add('raider', Math.max(0.14, center - 0.24), 0.35, 1, { fireIn: 1.6 });
+  } else if (kind === 'teslaGrid') {
+    // NEW: Dual crackling Tesla Orb disruptors firing forked high-voltage electric arcs!
+    add('teslaorb', 0.25, 0, 1, { holdY: 0.22, fireIn: 1.25 });
+    add('teslaorb', 0.75, 0.3, -1, { holdY: 0.25, fireIn: 1.95 });
+    add('raider', 0.5, 0.65, side, { fireIn: 1.6 });
+  } else if (kind === 'fabricatorWing') {
+    // NEW: Mini-Carrier Fabricator hovering high deploying swarmer pairs + escort!
+    add('fabricator', center, 0, side, { holdY: 0.17, launchLeft: 3, fireIn: 1.65 });
+    add('vanguard', Math.max(0.16, Math.min(0.84, center + side * 0.22)), 0.35, -side, { fireIn: 1.5 });
   }
 
   // Light ambient asteroid only if field isn't cluttered
@@ -1080,6 +1119,147 @@ export function flyEnemy(e, rawDt, w, h, player, shots, sound, enemies, ionWind 
     e.x = Math.max(e.r + 8, Math.min(w - e.r - 8, e.x + e.vx * dt));
     e.y += e.vy * dt;
     e.tilt = -Math.atan2(e.vx, e.vy) * 0.7;
+    return;
+  }
+
+  if (e.kind === 'sawblade') {
+    // NEW: Razor Sawblade slashes diagonally across mid-field, bouncing off edges with spark shots!
+    const speedX = Math.min(230, 175 * e.threat);
+    e.vx = (e.dir || 1) * speedX;
+    e.vy = e.cruise * (e.y < h * 0.22 ? 1.15 : 0.62);
+    e.x += e.vx * dt;
+    e.y += e.vy * dt;
+    if (e.x < e.r + 14) {
+      e.x = e.r + 14;
+      e.dir = 1;
+      if (e.y > 24 && e.y < player.y - 45) {
+        const aim = Math.atan2(player.x - e.x, Math.max(60, player.y - e.y));
+        shots.push({ x: e.x, y: e.y + 8, r: 4, vx: Math.sin(aim) * 185, vy: Math.cos(aim) * 185, hostile: true, color: '#ff8a5c' });
+        sound.effect('raider');
+      }
+    } else if (e.x > w - e.r - 14) {
+      e.x = w - e.r - 14;
+      e.dir = -1;
+      if (e.y > 24 && e.y < player.y - 45) {
+        const aim = Math.atan2(player.x - e.x, Math.max(60, player.y - e.y));
+        shots.push({ x: e.x, y: e.y + 8, r: 4, vx: Math.sin(aim) * 185, vy: Math.cos(aim) * 185, hostile: true, color: '#ff8a5c' });
+        sound.effect('raider');
+      }
+    }
+    return;
+  }
+
+  if (e.kind === 'railgunner') {
+    // NEW: Heavy Rail-Cruiser locks twin parallel cyan beams (0.65s), then fires twin high-velocity rail shots!
+    const holdY = h * (e.holdY || 0.19);
+    const arrival = Math.max(0, Math.min(e.cruise, (holdY - e.y) * 2.2));
+    e.vy += ((e.age < 8.4 ? arrival : e.cruise * 1.45) - e.vy) * (1 - Math.exp(-dt * 4));
+    e.vx = e.aimLock > 0 ? e.vx * Math.exp(-dt * 10) : e.dir * Math.sin(e.age * 0.95) * 32;
+    e.x = Math.max(e.r + 16, Math.min(w - e.r - 16, e.x + e.vx * dt));
+    e.y += e.vy * dt;
+
+    if (e.aimLock > 0) {
+      e.aimLock -= dt;
+      e.tilt = -e.aimAngle;
+      if (e.aimLock <= 0) {
+        const spd = Math.min(430, 355 * e.threat);
+        const a = e.aimAngle || 0;
+        const px = Math.cos(a) * 9;
+        const py = -Math.sin(a) * 9;
+        for (const s of [-1, 1]) {
+          shots.push({
+            x: e.x + Math.sin(a) * 16 + px * s,
+            y: e.y + Math.cos(a) * 16 + py * s,
+            r: 4.5,
+            vx: Math.sin(a) * spd,
+            vy: Math.cos(a) * spd,
+            hostile: true,
+            color: '#8cf5ff',
+          });
+        }
+        sound.effect('dash');
+        e.fireIn = Math.max(1.9, 2.55 / e.threat);
+      }
+      return;
+    }
+
+    const desired = Math.max(-0.78, Math.min(0.78, Math.atan2(player.x - e.x, Math.max(70, player.y - e.y))));
+    e.aimAngle = (e.aimAngle || 0) + (desired - (e.aimAngle || 0)) * (1 - Math.exp(-dt * 4.8));
+    e.tilt = -e.aimAngle;
+    if (e.y > 22 && e.age < 7.5) {
+      e.fireIn -= dt;
+      if (e.fireIn <= 0) {
+        e.aimLock = 0.65;
+        sound.effect('sniperLock');
+      }
+    }
+    return;
+  }
+
+  if (e.kind === 'teslaorb') {
+    // NEW: Floating Tesla Orb Disruptor weaving mid-field firing 3-way forked cyan electric arcs!
+    const holdY = h * (e.holdY || 0.24);
+    const arrival = Math.max(0, Math.min(e.cruise, (holdY - e.y) * 2.2));
+    e.vy += ((e.age < 8.2 ? arrival : e.cruise * 1.45) - e.vy) * (1 - Math.exp(-dt * 4));
+    e.vx = e.dir * Math.sin(e.age * 1.6) * 52;
+    e.x = Math.max(e.r + 16, Math.min(w - e.r - 16, e.x + e.vx * dt));
+    e.y += e.vy * dt;
+    e.tilt = Math.sin(e.age * 2.5) * 0.1;
+    if (e.y > 22 && e.age < 7.4) {
+      e.fireIn -= dt;
+      if (e.fireIn <= 0) {
+        const aim = Math.atan2(player.x - e.x, Math.max(70, player.y - e.y));
+        const spd = Math.min(245, 188 * e.threat);
+        for (const off of [-0.26, 0, 0.26]) {
+          shots.push({
+            x: e.x,
+            y: e.y + 10,
+            r: 4.3,
+            vx: Math.sin(aim + off) * spd,
+            vy: Math.cos(aim + off) * spd,
+            hostile: true,
+            color: '#8cf5ff',
+          });
+        }
+        sound.effect('dash');
+        e.fireIn = Math.max(1.4, 1.95 / e.threat);
+      }
+    }
+    return;
+  }
+
+  if (e.kind === 'fabricator') {
+    // NEW: Compact Mini-Carrier hovering near top deploying swarmer pairs until sniped down!
+    const holdY = h * (e.holdY || 0.17);
+    const arrival = Math.max(0, Math.min(e.cruise, (holdY - e.y) * 2.0));
+    e.vy += ((e.age < 10.2 ? arrival : e.cruise * 1.35) - e.vy) * (1 - Math.exp(-dt * 3.5));
+    e.vx = e.dir * Math.sin(e.age * 0.85) * 36;
+    e.x = Math.max(e.r + 18, Math.min(w - e.r - 18, e.x + e.vx * dt));
+    e.y += e.vy * dt;
+    if (e.y > 20 && e.age < 9.2) {
+      e.fireIn -= dt;
+      if (e.fireIn <= 0) {
+        const left = e.launchLeft ?? 3;
+        if (left > 0) {
+          e.launchLeft = left - 1;
+          for (const side of [-1, 1]) {
+            enemies.push(
+              createEnemy('swarmer', e.x + side * 12, e.y + 16, wv, {
+                dir: side,
+                vx: side * 115,
+                vy: 145,
+              }),
+            );
+          }
+          sound.effect('volley');
+        } else {
+          const aim = Math.atan2(player.x - e.x, Math.max(70, player.y - e.y));
+          shots.push({ x: e.x, y: e.y + 16, r: 4.3, vx: Math.sin(aim) * 165, vy: Math.cos(aim) * 165, hostile: true, color: '#ffbe78' });
+          sound.effect('raider');
+        }
+        e.fireIn = Math.max(2.15, 2.85 / e.threat);
+      }
+    }
     return;
   }
 

@@ -1735,7 +1735,7 @@ function draw() {
     for (const g of player.ghosts) {
       ctx.save();
       ctx.globalAlpha = (g.life / 0.24) * 0.36;
-      paintShip(g.x, g.y, 34, 0, 1.4, selectedRig, { dashing: true, roll: g.bank });
+      paintShip(g.x, g.y, 41, 0, 1.4, selectedRig, { dashing: true, roll: g.bank });
       ctx.restore();
     }
 
@@ -1744,7 +1744,7 @@ function draw() {
     paintShip(
       player.x,
       player.y,
-      34,
+      41,
       0,
       warp && warp.phase === 'depart' ? 2.4 : clamp(0.78 - player.vy / 360, 0.28, 1.7),
       selectedRig,
@@ -1765,7 +1765,7 @@ function draw() {
       ctx.strokeStyle = 'rgba(121, 227, 213, 0.48)';
       ctx.lineWidth = 1.6;
       ctx.beginPath();
-      ctx.arc(player.x, player.y, 24, Math.PI * 0.72, Math.PI * 0.72 + frac * Math.PI * 1.56);
+      ctx.arc(player.x, player.y, 28, Math.PI * 0.72, Math.PI * 0.72 + frac * Math.PI * 1.56);
       ctx.stroke();
     }
 
@@ -1779,14 +1779,14 @@ function draw() {
       ctx.strokeStyle = inSweet ? '#98ffdc' : weaponOverheated ? '#ff4642' : weaponHeat >= 84 ? '#ff7d47' : '#ffbe78';
       ctx.lineWidth = inSweet ? 3.2 : weaponOverheated ? 2.6 : 2.0;
       ctx.beginPath();
-      ctx.arc(player.x, player.y, 28, -Math.PI * 0.84, -Math.PI * 0.84 + hFrac * Math.PI * 0.68);
+      ctx.arc(player.x, player.y, 33, -Math.PI * 0.84, -Math.PI * 0.84 + hFrac * Math.PI * 0.68);
       ctx.stroke();
       // Sweet-spot bracket on diegetic arc during Perfect Vent window
       if (weaponOverheated && !ventAttempted) {
         ctx.strokeStyle = inSweet ? '#ffffff' : 'rgba(121, 227, 213, 0.72)';
         ctx.lineWidth = 2;
         ctx.beginPath();
-        ctx.arc(player.x, player.y, 32, -Math.PI * 0.84 + 0.34 * Math.PI * 0.68, -Math.PI * 0.84 + 0.54 * Math.PI * 0.68);
+        ctx.arc(player.x, player.y, 37, -Math.PI * 0.84 + 0.34 * Math.PI * 0.68, -Math.PI * 0.84 + 0.54 * Math.PI * 0.68);
         ctx.stroke();
       }
       ctx.restore();
@@ -1801,13 +1801,13 @@ function draw() {
       ctx.globalAlpha = warnBlink;
 
       ctx.globalCompositeOperation = 'lighter';
-      const field = ctx.createRadialGradient(0, 0, 10, 0, 0, 32);
+      const field = ctx.createRadialGradient(0, 0, 12, 0, 0, 36);
       field.addColorStop(0, 'rgba(255, 226, 128, 0.08)');
       field.addColorStop(0.75, 'rgba(255, 212, 102, 0.24)');
       field.addColorStop(1, 'rgba(182, 134, 255, 0)');
       ctx.fillStyle = field;
       ctx.beginPath();
-      ctx.arc(0, 0, 32, 0, TAU);
+      ctx.arc(0, 0, 36, 0, TAU);
       ctx.fill();
       ctx.globalCompositeOperation = 'source-over';
 
@@ -1819,8 +1819,8 @@ function draw() {
       ctx.beginPath();
       for (let i = 0; i < 6; i++) {
         const a = (i * TAU) / 6;
-        const rx = Math.cos(a) * 26;
-        const ry = Math.sin(a) * 26;
+        const rx = Math.cos(a) * 30;
+        const ry = Math.sin(a) * 30;
         if (i === 0) ctx.moveTo(rx, ry);
         else ctx.lineTo(rx, ry);
       }
@@ -1832,7 +1832,7 @@ function draw() {
       ctx.strokeStyle = '#c89eff';
       ctx.lineWidth = 2.4;
       ctx.beginPath();
-      ctx.arc(0, 0, 30, -Math.PI / 2, -Math.PI / 2 + frac * TAU);
+      ctx.arc(0, 0, 34, -Math.PI / 2, -Math.PI / 2 + frac * TAU);
       ctx.stroke();
       ctx.restore();
     }
@@ -1849,8 +1849,8 @@ function draw() {
       ctx.beginPath();
       for (let i = 0; i < 8; i++) {
         const a = (i * TAU) / 8;
-        const rx = Math.cos(a) * 35;
-        const ry = Math.sin(a) * 35;
+        const rx = Math.cos(a) * 39;
+        const ry = Math.sin(a) * 39;
         if (i === 0) ctx.moveTo(rx, ry);
         else ctx.lineTo(rx, ry);
       }
@@ -1868,7 +1868,7 @@ function draw() {
       ctx.strokeStyle = isFocusedDraw ? 'rgba(150, 246, 255, 0.56)' : 'rgba(121, 227, 213, 0.25)';
       ctx.lineWidth = isFocusedDraw ? 1.5 : 1;
       ctx.beginPath();
-      ctx.arc(player.x, player.y, isFocusedDraw ? 21 : 23, 0, TAU);
+      ctx.arc(player.x, player.y, isFocusedDraw ? 25 : 27, 0, TAU);
       ctx.stroke();
 
       if (isFocusedDraw) {
@@ -1878,8 +1878,8 @@ function draw() {
         for (let i = 0; i < 4; i++) {
           const a = (i * TAU) / 4 + Math.PI / 4;
           ctx.beginPath();
-          ctx.moveTo(player.x + Math.cos(a) * 16, player.y + Math.sin(a) * 16);
-          ctx.lineTo(player.x + Math.cos(a) * 23, player.y + Math.sin(a) * 23);
+          ctx.moveTo(player.x + Math.cos(a) * 19, player.y + Math.sin(a) * 19);
+          ctx.lineTo(player.x + Math.cos(a) * 27, player.y + Math.sin(a) * 27);
           ctx.stroke();
         }
       }
