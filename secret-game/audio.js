@@ -392,6 +392,9 @@ export function createFlightAudio() {
     mod.stop(t + len + 0.03);
   }
 
+  let activeSfxVoices = 0;
+  const lastEffectTime = Object.create(null);
+
   function sfxVoice(
     t,
     len,
@@ -407,6 +410,9 @@ export function createFlightAudio() {
   ) {
     if (!bus || !ctx) return;
     if (bus === session?.musicBus && (musicMuted || musicVolume <= 0)) return;
+    const isSfx = bus === session?.sfxBus;
+    if (isSfx && activeSfxVoices >= 26) return;
+    if (isSfx) activeSfxVoices++;
     const source = kind === 'noise' ? ctx.createBufferSource() : ctx.createOscillator();
     const filter = ctx.createBiquadFilter();
     const env = ctx.createGain();
@@ -440,13 +446,16 @@ export function createFlightAudio() {
     env.gain.exponentialRampToValueAtTime(0.0001, t + len);
     stereo.pan.value = Math.max(-0.9, Math.min(0.9, pan));
     source.connect(filter).connect(env).connect(stereo).connect(bus);
+    let revSend = null;
     if (reverb > 0 && session?.reverbSend) {
-      const send = ctx.createGain();
-      send.gain.value = reverb;
-      stereo.connect(send).connect(session.reverbSend);
+      revSend = ctx.createGain();
+      revSend.gain.value = reverb;
+      stereo.connect(revSend).connect(session.reverbSend);
     }
     source.onended = () => {
+      if (isSfx) activeSfxVoices = Math.max(0, activeSfxVoices - 1);
       for (const node of [source, filter, env, stereo]) node.disconnect();
+      revSend?.disconnect();
       modulator?.disconnect();
       depth?.disconnect();
     };
@@ -1136,6 +1145,15 @@ export function createFlightAudio() {
   function effect(name, detail = 0) {
     if (!session || !volume || sfxMuted || sfxVolume <= 0) return;
     const t = ctx.currentTime;
+    // Cooldown throttle high-frequency SFX so rapid impacts/miniguns never spike Web Audio CPU!
+    const minGap =
+      name === 'hit' || name === 'shard' || name === 'graze'
+        ? 0.036
+        : name === 'minigun' || name === 'fire' || name === 'focusFire' || name === 'raider'
+          ? 0.042
+          : 0.015;
+    if (t - (lastEffectTime[name] || 0) < minGap) return;
+    lastEffectTime[name] = t;
     const jitter = 0.96 + Math.random() * 0.08;
     switch (name) {
       case 'fire':
@@ -1252,6 +1270,28 @@ export function createFlightAudio() {
         // Short pressurized steam-vent hiss as rotary barrels cool down
         sfxVoice(t, 0.32, 'noise', 0, 0, 0.16, 0.015, 3600, 0, 0.16);
         sfxVoice(t, 0.24, 'sawtooth', 240, 88, 0.09, 0.01, 1100);
+        break;
+      case 'vortex':
+        // Deep gravitational singularity hum + sub-bass pull sweep
+        sfxVoice(t, 0.72, 'sine', 64, 38, 0.32, 0.06, 260, 0, 0.12);
+        sfxVoice(t, 0.65, 'sawtooth', 165, 62, 0.16, 0.05, 820, 0, 0.28);
+        sfxVoice(t + 0.06, 0.45, 'plasma', 520, 140, 0.12, 0.04, 1800, 0, 0.24);
+        break;
+      case 'sawLaunch':
+        // Metallic buzzing plasma chakram boomerang throw
+        sfxVoice(t, 0.28, 'sawtooth', 780 * jitter, 240, 0.18, 0.004, 3600, 0, 0.26);
+        sfxVoice(t, 0.22, 'square', 420 * jitter, 680, 0.12, 0.005, 2800);
+        break;
+      case 'mortarImpact':
+        // Heavy orbital artillery strike thump + fiery crackle
+        sfxVoice(t, 0.42, 'sine', 120, 32, 0.34, 0.003, 380);
+        sfxVoice(t, 0.34, 'noise', 0, 0, 0.26, 0.004, 2400, 0, 0.22);
+        sfxVoice(t, 0.26, 'sawtooth', 220, 56, 0.16, 0.004, 1200);
+        break;
+      case 'pulseRing':
+        // Resonant expanding shock-ring wave
+        sfxVoice(t, 0.48, 'plasma', 680, 160, 0.24, 0.008, 4200, 0, 0.3);
+        sfxVoice(t, 0.42, 'sine', 190, 68, 0.26, 0.006, 620);
         break;
       case 'raider':
       case 'volley': {

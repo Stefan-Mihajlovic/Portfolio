@@ -2545,6 +2545,255 @@ export function renderBoss(ctx, b, w, h, helpers) {
     }
   }
 
+  // Phase Transition Enrage Shockwave Ring!
+  if (b.phaseShock > 0) {
+    const p = 1 - b.phaseShock / 0.65;
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.strokeStyle = `rgba(255, 178, 92, ${(1 - p) * 0.9})`;
+    ctx.lineWidth = 6 * (1 - p) + 1.5;
+    ctx.beginPath();
+    ctx.arc(b.x, b.y, 44 + p * 230, 0, TAU);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // 1. Orbital Slicer Grid Telegraph (Horizontal + Vertical laser crosshairs before slicing!)
+  if (b.slicerGrid && !b.slicerGrid.fired) {
+    const sg = b.slicerGrid;
+    const p = Math.min(1, sg.t / sg.warn);
+    const pulse = 0.65 + 0.35 * Math.sin(b.age * 36);
+    ctx.save();
+    for (const hy of sg.hLines) {
+      ctx.fillStyle = `rgba(255, 92, 128, ${(0.06 + p * 0.14) * pulse})`;
+      ctx.fillRect(0, hy - 9, w, 18);
+      ctx.strokeStyle = `rgba(255, 142, 168, ${0.42 + p * 0.52})`;
+      ctx.lineWidth = 1.4 + p * 1.4;
+      ctx.setLineDash([10, 6]);
+      ctx.beginPath();
+      ctx.moveTo(0, hy);
+      ctx.lineTo(w, hy);
+      ctx.stroke();
+    }
+    for (const vx of sg.vLines) {
+      ctx.fillStyle = `rgba(110, 240, 255, ${(0.06 + p * 0.14) * pulse})`;
+      ctx.fillRect(vx - 9, 0, 18, h);
+      ctx.strokeStyle = `rgba(142, 245, 255, ${0.42 + p * 0.52})`;
+      ctx.lineWidth = 1.4 + p * 1.4;
+      ctx.setLineDash([10, 6]);
+      ctx.beginPath();
+      ctx.moveTo(vx, 0);
+      ctx.lineTo(vx, h);
+      ctx.stroke();
+    }
+    ctx.setLineDash([]);
+    ctx.restore();
+  }
+
+  // 2. Boss Black-Hole Vortex (accretion ring + dark event horizon + pull lines!)
+  if (b.vortex) {
+    const vx = b.vortex;
+    const active = vx.t >= vx.warn;
+    const prog = active ? Math.min(1, (vx.t - vx.warn) / 0.25) : Math.min(1, vx.t / vx.warn);
+    const fadeOut = active ? Math.min(1, Math.max(0, (vx.warn + vx.dur - vx.t) / 0.35)) : 1;
+    const rad = vx.r * (active ? 0.85 + 0.15 * Math.sin(b.age * 16) : 0.35 + prog * 0.55);
+    ctx.save();
+    ctx.translate(vx.x, vx.y);
+    ctx.globalAlpha = fadeOut;
+    if (!active) {
+      ctx.strokeStyle = `rgba(210, 132, 255, ${0.35 + prog * 0.55})`;
+      ctx.lineWidth = 2;
+      ctx.setLineDash([7, 5]);
+      ctx.beginPath();
+      ctx.arc(0, 0, rad * 1.45, 0, TAU);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    } else {
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      const aura = ctx.createRadialGradient(0, 0, rad * 0.45, 0, 0, rad * 2.3);
+      aura.addColorStop(0, 'rgba(255, 168, 96, 0.58)');
+      aura.addColorStop(0.42, 'rgba(186, 86, 255, 0.34)');
+      aura.addColorStop(1, 'rgba(120, 40, 220, 0)');
+      ctx.fillStyle = aura;
+      ctx.beginPath();
+      ctx.arc(0, 0, rad * 2.3, 0, TAU);
+      ctx.fill();
+      ctx.restore();
+      // Inward gravity pull streaks
+      ctx.strokeStyle = 'rgba(220, 175, 255, 0.48)';
+      ctx.lineWidth = 1.6;
+      for (let i = 0; i < 8; i++) {
+        const a = b.age * 2.8 + (i * TAU) / 8;
+        const pFrac = (b.age * 1.9 + i * 0.21) % 1;
+        const rOut = rad * (2.6 - pFrac * 1.6);
+        const rIn = Math.max(rad * 0.7, rOut - 22);
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(a) * rOut, Math.sin(a) * rOut);
+        ctx.lineTo(Math.cos(a) * rIn, Math.sin(a) * rIn);
+        ctx.stroke();
+      }
+      // Pitch-black singularity event horizon core
+      ctx.fillStyle = '#040208';
+      ctx.strokeStyle = '#ffbe78';
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.arc(0, 0, rad * 0.68, 0, TAU);
+      ctx.fill();
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  // 3. Orbital Meteor Mortar Targets + Fiery Impact Bursts!
+  if (b.meteorTargets && b.meteorTargets.length > 0) {
+    for (const mt of b.meteorTargets) {
+      if (mt.t < 0) continue;
+      const p = Math.min(1, mt.t / mt.warn);
+      ctx.save();
+      ctx.translate(mt.x, mt.y);
+      ctx.fillStyle = `rgba(255, 76, 52, ${0.12 + p * 0.22})`;
+      ctx.beginPath();
+      ctx.arc(0, 0, mt.r, 0, TAU);
+      ctx.fill();
+      ctx.strokeStyle = `rgba(255, 130, 82, ${0.55 + p * 0.45})`;
+      ctx.lineWidth = 2;
+      ctx.setLineDash([6, 4]);
+      ctx.beginPath();
+      ctx.arc(0, 0, mt.r, 0, TAU);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      // Closing inner countdown ring
+      ctx.strokeStyle = '#fff0c8';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.arc(0, 0, Math.max(4, mt.r * (1 - p)), 0, TAU);
+      ctx.stroke();
+      // Crosshair ticks
+      ctx.beginPath();
+      ctx.moveTo(-mt.r - 6, 0); ctx.lineTo(-mt.r + 7, 0);
+      ctx.moveTo(mt.r - 7, 0); ctx.lineTo(mt.r + 6, 0);
+      ctx.moveTo(0, -mt.r - 6); ctx.lineTo(0, -mt.r + 7);
+      ctx.moveTo(0, mt.r - 7); ctx.lineTo(0, mt.r + 6);
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+  if (b.meteorBursts && b.meteorBursts.length > 0) {
+    for (const mb of b.meteorBursts) {
+      const f = mb.life / mb.maxLife;
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      const g = ctx.createRadialGradient(mb.x, mb.y, 4, mb.x, mb.y, mb.r * (1.28 - f * 0.25));
+      g.addColorStop(0, `rgba(255, 250, 232, ${f})`);
+      g.addColorStop(0.5, `rgba(255, 138, 58, ${f * 0.85})`);
+      g.addColorStop(1, 'rgba(255, 58, 36, 0)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(mb.x, mb.y, mb.r * 1.25, 0, TAU);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  // 4. Mirror Laser Guillotine Walls (pinching vertical plasma walls from screen edges!)
+  if (b.mirrorWalls) {
+    const mw = b.mirrorWalls;
+    ctx.save();
+    if (!mw.active) {
+      const p = Math.min(1, mw.t / mw.warn);
+      ctx.fillStyle = `rgba(218, 128, 255, ${0.14 + p * 0.22})`;
+      ctx.fillRect(0, 0, 24, h);
+      ctx.fillRect(w - 24, 0, 24, h);
+      ctx.strokeStyle = `rgba(235, 182, 255, ${0.5 + p * 0.5})`;
+      ctx.lineWidth = 2;
+      ctx.setLineDash([8, 6]);
+      ctx.beginPath();
+      ctx.moveTo(24, 0); ctx.lineTo(24, h);
+      ctx.moveTo(w - 24, 0); ctx.lineTo(w - 24, h);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    } else {
+      const fade = Math.min(1, Math.max(0, (mw.warn + mw.dur - mw.t) / 0.25));
+      ctx.globalAlpha = fade;
+      // Danger shaded crushed zones outside the walls
+      ctx.fillStyle = 'rgba(148, 36, 196, 0.24)';
+      ctx.fillRect(0, 0, mw.leftX, h);
+      ctx.fillRect(mw.rightX, 0, w - mw.rightX, h);
+      // Blazing vertical guillotine laser edges
+      drawEnergyBeam(ctx, mw.leftX, 0, mw.leftX, h, 9, '#d88cff', fade);
+      drawEnergyBeam(ctx, mw.rightX, 0, mw.rightX, h, 9, '#d88cff', fade);
+    }
+    ctx.restore();
+  }
+
+  // 5. Chain Lightning Web Nodes (floating Tesla orbs + telegraph links!)
+  if (b.teslaNodes && b.teslaNodes.length > 0) {
+    const warm = b.teslaNodes[0].t < b.teslaNodes[0].warn;
+    if (warm) {
+      const p = Math.min(1, b.teslaNodes[0].t / b.teslaNodes[0].warn);
+      ctx.save();
+      ctx.strokeStyle = `rgba(128, 242, 255, ${0.28 + p * 0.62})`;
+      ctx.lineWidth = 1.6 + p * 1.4;
+      ctx.setLineDash([6, 5]);
+      ctx.beginPath();
+      for (let i = 0; i < b.teslaNodes.length; i++) {
+        const nd = b.teslaNodes[i];
+        if (i === 0) ctx.moveTo(nd.x, nd.y);
+        else ctx.lineTo(nd.x, nd.y);
+      }
+      ctx.closePath();
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+    }
+    for (const nd of b.teslaNodes) {
+      ctx.save();
+      ctx.translate(nd.x, nd.y);
+      ctx.fillStyle = INK;
+      ctx.beginPath();
+      ctx.arc(0, 0, 10.5, 0, TAU);
+      ctx.fill();
+      ctx.fillStyle = warm ? '#7ef5ff' : '#ffffff';
+      ctx.beginPath();
+      ctx.arc(0, 0, 6.2, 0, TAU);
+      ctx.fill();
+      ctx.strokeStyle = '#7ef5ff';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.arc(0, 0, 12.5 + Math.sin(b.age * 24 + nd.x) * 2, 0, TAU);
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  // 6. Nova Expanding Pulse Shock-Rings (luminous ring with a clearly marked passable safe gap!)
+  if (b.pulseRings && b.pulseRings.length > 0) {
+    for (const pr of b.pulseRings) {
+      if (pr.r <= 8) continue;
+      // Convert game angle (0 = down, PI/2 = right) to Canvas arc angle (PI/2 = down, 0 = right)
+      const gapCanvas = Math.PI / 2 - pr.gapAngle;
+      const startArc = gapCanvas + pr.gapWidth * 0.5;
+      const endArc = gapCanvas + TAU - pr.gapWidth * 0.5;
+      const alpha = Math.min(1, pr.life * 1.8);
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.strokeStyle = pr.color || '#7ef5ff';
+      ctx.globalAlpha = 0.42 * alpha;
+      ctx.lineWidth = 13;
+      ctx.beginPath();
+      ctx.arc(pr.x, pr.y, pr.r, startArc, endArc);
+      ctx.stroke();
+      ctx.strokeStyle = '#ffffff';
+      ctx.globalAlpha = 0.94 * alpha;
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(pr.x, pr.y, pr.r, startArc, endArc);
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
   // Draw all live destructible mechanical subsystems!
   for (const p of liveParts) {
     drawSubsystem(ctx, p, b);

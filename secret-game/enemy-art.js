@@ -7,6 +7,7 @@ const PAPER = '#f6eedc';
 
 const SECTOR_ACCENTS = [
   null,
+  { hi: '#d8dfe8', mid: '#8490a3', lo: '#38404d' }, // Titan Wreck (Derelict Interior)
   { hi: '#f28b63', mid: '#d95b3b', lo: '#752928' }, // Caldera
   { hi: '#d6a6eb', mid: '#a869c9', lo: '#4e2f70' }, // Opal
   { hi: '#f0b975', mid: '#cc7f3e', lo: '#6b3b24' }, // Eclipse
@@ -132,11 +133,22 @@ export function drawEnergyBeam(ctx, x1, y1, x2, y2, hw = 7, color = '#ff5468', a
   ctx.restore();
 }
 
+const gradCacheByCtx = new WeakMap();
 function grad(ctx, hi, mid, lo, x0 = -18, y0 = -18, x1 = 18, y1 = 18) {
-  const g = ctx.createLinearGradient(x0, y0, x1, y1);
-  g.addColorStop(0, hi);
-  g.addColorStop(0.45, mid);
-  g.addColorStop(1, lo);
+  let map = gradCacheByCtx.get(ctx);
+  if (!map) {
+    map = new Map();
+    gradCacheByCtx.set(ctx, map);
+  }
+  const key = `${hi}|${mid}|${lo}|${x0}|${y0}|${x1}|${y1}`;
+  let g = map.get(key);
+  if (!g) {
+    g = ctx.createLinearGradient(x0, y0, x1, y1);
+    g.addColorStop(0, hi);
+    g.addColorStop(0.45, mid);
+    g.addColorStop(1, lo);
+    map.set(key, g);
+  }
   return g;
 }
 
@@ -771,6 +783,120 @@ function drawFoeBody(ctx, e, sectorIndex, flashPass = false) {
     ctx.beginPath();
     ctx.arc(0, 6, 4.2 + charge * 2.5, 0, TAU);
     ctx.fill();
+  } else if (e.kind === 'wallturret') {
+    // TITAN WRECK Heavy Bulkhead Wall-Mounted Auto-Turret (bolted straight into left or right ship hull wall!)
+    const side = e.wallSide || -1;
+    const dir = side < 0 ? 1 : -1;
+    // Heavy bolted steel wall bracket anchored into the bulkhead edge
+    fPoly(
+      [
+        [-dir * 32, -22],
+        [dir * 6, -18],
+        [dir * 14, -10],
+        [dir * 14, 10],
+        [dir * 6, 18],
+        [-dir * 32, 22],
+      ],
+      fGrad('#4f5c6e', '#2c3544', '#141923', false),
+      INK,
+      2.3,
+    );
+    if (flashPass) return;
+    // Caution stripe plate + bolts on wall mount
+    hazard(ctx, side < 0 ? -24 : 4, -16, 20, 5, '#e8a248');
+    hazard(ctx, side < 0 ? -24 : 4, 11, 20, 5, '#e8a248');
+    ctx.fillStyle = '#1b222e';
+    ctx.beginPath();
+    ctx.arc(0, 0, 12.5, 0, TAU);
+    ctx.fill();
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // Rotating armored gun turret head pointing along e.turretAngle!
+    ctx.save();
+    ctx.rotate(e.turretAngle ?? (side < 0 ? 0.35 : Math.PI - 0.35));
+    const isLaser = e.wallMode === 'laser';
+    if (isLaser) {
+      // Twin rail-laser emitter prongs + glowing crimson lens
+      ctx.fillStyle = INK;
+      ctx.fillRect(2, -7.5, 22, 5);
+      ctx.fillRect(2, 2.5, 22, 5);
+      ctx.fillStyle = '#9aa8ba';
+      ctx.fillRect(4, -6.2, 18, 2.4);
+      ctx.fillRect(4, 3.8, 18, 2.4);
+      ctx.fillStyle = e.aimLock > 0 ? '#ffffff' : '#ff5e78';
+      ctx.beginPath();
+      ctx.arc(8, 0, 3.6, 0, TAU);
+      ctx.fill();
+    } else {
+      // Twin heavy autocannon barrels
+      ctx.fillStyle = INK;
+      ctx.fillRect(2, -7, 23, 5.2);
+      ctx.fillRect(2, 1.8, 23, 5.2);
+      ctx.fillStyle = '#c2cedb';
+      ctx.fillRect(4, -5.7, 19, 2.6);
+      ctx.fillRect(4, 3.1, 19, 2.6);
+    }
+    // Turret dome cap + targeting sensor eye
+    ctx.fillStyle = isLaser ? '#753345' : '#58667a';
+    ctx.beginPath();
+    ctx.arc(0, 0, 9.2, 0, TAU);
+    ctx.fill();
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.fillStyle = isLaser ? '#ff708c' : '#ffaa54';
+    ctx.beginPath();
+    ctx.arc(3.5, 0, 2.6, 0, TAU);
+    ctx.fill();
+    ctx.restore();
+  } else if (e.kind === 'arcpylon') {
+    // TITAN WRECK Malfunctioning Wall-Mounted High-Voltage Arc-Coil!
+    const side = e.wallSide || -1;
+    const dir = side < 0 ? 1 : -1;
+    fPoly(
+      [
+        [-dir * 30, -20],
+        [dir * 6, -16],
+        [dir * 16, -8],
+        [dir * 16, 8],
+        [dir * 6, 16],
+        [-dir * 30, 20],
+      ],
+      fGrad('#4d5f73', '#2a3748', '#141c28', false),
+      INK,
+      2.3,
+    );
+    if (flashPass) return;
+    // Copper-cyan Tesla insulator rings protruding out from the hull wall
+    const charge = e.zapWarn > 0 ? Math.min(1, 1 - e.zapWarn / 0.56) : 0;
+    for (const oy of [-9, 9]) {
+      ctx.fillStyle = '#b8764a';
+      ctx.fillRect(dir > 0 ? 2 : -18, oy - 3, 16, 6);
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 1.4;
+      ctx.strokeRect(dir > 0 ? 2 : -18, oy - 3, 16, 6);
+      ctx.fillStyle = charge > 0 ? '#ffffff' : '#8cf5ff';
+      ctx.beginPath();
+      ctx.arc(dir * 19, oy, 3.6 + charge * 1.6, 0, TAU);
+      ctx.fill();
+    }
+    // Live crackling electric spark jumping between the two wall spires!
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    const j = Math.sin(age * 46 + e.y) * 4;
+    ctx.strokeStyle = 'rgba(116, 232, 255, 0.65)';
+    ctx.lineWidth = 4.2;
+    ctx.beginPath();
+    ctx.moveTo(dir * 19, -9);
+    ctx.lineTo(dir * 20 + j, 0);
+    ctx.lineTo(dir * 19, 9);
+    ctx.stroke();
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    ctx.restore();
   } else if (e.kind === 'fabricator') {
     if (!flashPass) {
       flame(ctx, -14, -18, 6, 12, '#ffbe78', age);
@@ -800,6 +926,37 @@ function drawFoeBody(ctx, e, sectorIndex, flashPass = false) {
 export function renderFoe(ctx, e, sectorIndex = 0) {
   ctx.save();
   ctx.translate(e.x, e.y);
+
+  // Wall Laser Turret & Wall Arc-Coil telegraphs!
+  if (e.kind === 'wallturret' && e.wallMode === 'laser' && e.aimLock > 0) {
+    const p = Math.min(1, 1 - e.aimLock / 0.64);
+    const a = e.turretAngle || 0;
+    ctx.save();
+    ctx.strokeStyle = `rgba(255, 92, 128, ${0.42 + p * 0.56})`;
+    ctx.lineWidth = 1.4 + p * 1.6;
+    if (p < 0.72) ctx.setLineDash([8, 6]);
+    ctx.beginPath();
+    ctx.moveTo(Math.cos(a) * 18, Math.sin(a) * 18);
+    ctx.lineTo(Math.cos(a) * 1300, Math.sin(a) * 1300);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.restore();
+  }
+  if (e.kind === 'arcpylon' && e.zapWarn > 0) {
+    const p = Math.min(1, 1 - e.zapWarn / 0.56);
+    const a = e.zapDir ?? ((e.wallSide || -1) < 0 ? 0 : Math.PI);
+    const side = e.wallSide || -1;
+    ctx.save();
+    ctx.strokeStyle = `rgba(128, 244, 255, ${0.35 + p * 0.62})`;
+    ctx.lineWidth = 1.5 + p * 1.8;
+    ctx.setLineDash([7, 5]);
+    ctx.beginPath();
+    ctx.moveTo(side < 0 ? 14 : -14, 0);
+    ctx.lineTo(Math.cos(a) * 320, Math.sin(a) * 320);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.restore();
+  }
 
   // Sniper / Railgunner laser lock-on telegraph
   if ((e.kind === 'sniper' || e.kind === 'railgunner') && (e.aimLock > 0 || e.fireIn < 1.15)) {

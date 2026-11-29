@@ -706,24 +706,71 @@ export function drawRock(ctx, e, sectorIndex = 0) {
   ctx.translate(e.x, e.y);
   ctx.rotate(e.angle);
   ctx.scale(e.r, e.r);
-  const sec = sectorIndex % SECTORS.length;
-  const molten = e.molten || sec === 1;
-  const cryo = e.cryo || sec === 5;
+  const spec = SECTORS[Math.max(0, sectorIndex) % SECTORS.length];
+  const dim = spec.dimension;
+  const molten = e.molten || dim === 'caldera';
+  const cryo = e.cryo || dim === 'cryo';
+  const derelict = dim === 'derelict';
+
+  if (derelict) {
+    // Torn hull plating wreckage chunk (dark steel slab + worn hazard stripes + rivets!)
+    ctx.fillStyle = e.flash > 0 ? '#e6dccd' : '#2b323d';
+    ctx.strokeStyle = '#090c12';
+    ctx.lineWidth = 0.11;
+    ctx.beginPath();
+    e.shape.forEach(([x, y], i) => {
+      if (i === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    });
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Inner beveled armor plate + faded amber caution bar
+    if (e.flash <= 0) {
+      ctx.fillStyle = '#3f4957';
+      ctx.beginPath();
+      ctx.moveTo(-0.55, -0.45);
+      ctx.lineTo(0.42, -0.36);
+      ctx.lineTo(0.32, 0.34);
+      ctx.lineTo(-0.48, 0.42);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = 'rgba(218, 146, 54, 0.65)';
+      ctx.fillRect(-0.42, -0.1, 0.72, 0.18);
+      ctx.fillStyle = '#181d26';
+      ctx.fillRect(-0.24, -0.1, 0.14, 0.18);
+      ctx.fillRect(0.06, -0.1, 0.14, 0.18);
+      // Exposed sparking conduit when damaged
+      if (e.maxHp > 1 && e.hp < e.maxHp) {
+        ctx.strokeStyle = '#ff7b4a';
+        ctx.lineWidth = 0.08;
+        ctx.beginPath();
+        ctx.moveTo(-0.32, -0.25);
+        ctx.lineTo(0.06, 0.05);
+        ctx.lineTo(0.36, -0.18);
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+    return;
+  }
+
   const shades = e.flash > 0
     ? Array(10).fill('#e6dccd')
     : molten
       ? ['#57312e', '#472526', '#331c21', '#26141a', '#4f2b28', '#733e34', '#944f3c', '#6e3b31', '#8a4c3b', '#63332d']
       : cryo
         ? ['#6ea8c9', '#5082a8', '#396285', '#284563', '#5f96bd', '#8ac4e3', '#bceaff', '#85bee0', '#a8ddf7', '#6da6c9']
-        : sec === 2
+        : dim === 'aurora'
           ? ['#6e678f', '#57507a', '#443e66', '#312d4f', '#5b537d', '#887ea8', '#a89ac7', '#867ca8', '#9e92bd', '#7c739e']
-          : sec === 4
+          : dim === 'rift'
             ? ['#2d6b6d', '#224f57', '#1a3c45', '#122b33', '#2a5f63', '#3d8b8c', '#63c4bd', '#3a8485', '#4fa8a6', '#2d6c70']
-            : sec === 6
+            : dim === 'graveyard'
               ? ['#6b5643', '#544336', '#3d3129', '#2b221e', '#594738', '#876b50', '#ab8964', '#80644a', '#997a5c', '#6e5844']
-              : sec === 7
+              : dim === 'singularity'
                 ? ['#4a2a38', '#38202c', '#26151f', '#1a0d16', '#3f2431', '#693647', '#944a5c', '#5e3040', '#7a3d4e', '#472734']
-                : sec === 3
+                : dim === 'corona'
                   ? ['#61534a', '#4c403a', '#38302c', '#292321', '#4d413b', '#7a6859', '#99826c', '#776557', '#8f7965', '#6e5d50']
                   : ['#6f7182', '#55576c', '#41475d', '#30384d', '#535568', '#89858d', '#aba099', '#888592', '#a59f9f', '#848292'];
   e.shape.forEach(([x, y], i) => {
@@ -735,7 +782,7 @@ export function drawRock(ctx, e, sectorIndex = 0) {
     ctx.lineTo(nx, ny);
     ctx.fill();
   });
-  ctx.strokeStyle = molten ? '#ff9c63' : sec === 2 ? '#d6c8ff' : '#d3c5b8';
+  ctx.strokeStyle = molten ? '#ff9c63' : dim === 'aurora' ? '#d6c8ff' : '#d3c5b8';
   ctx.lineWidth = molten ? 0.055 : 0.04;
   ctx.beginPath();
   ctx.moveTo(...e.shape[6]);
@@ -904,6 +951,28 @@ export const SECTORS = [
     eclipse: false,
     dimension: 'shipyard',
     seed: 17,
+  },
+  {
+    name: 'TITAN WRECK',
+    skyTop: '#050608',
+    skyBottom: '#0f131a',
+    veilA: 'rgba(54, 62, 74, 0.24)',
+    veilB: 'rgba(148, 42, 34, 0.14)',
+    veilC: 'rgba(78, 108, 126, 0.14)',
+    starTint: '#b9c6d4',
+    starAccent: '#ff7d57',
+    arcColor: 'rgba(130, 146, 166, 0.09)',
+    warpColor: '#ff8f68',
+    lane: 0.5,
+    width: 0.4,
+    base: ['#0f1218', '#1f2530', '#3a4250', '#7e8896'],
+    rim: '#ff7d57',
+    bands: 2,
+    ring: false,
+    eclipse: false,
+    noPlanets: true,
+    dimension: 'derelict',
+    seed: 31,
   },
   {
     name: 'CALDERA BELT',
@@ -1278,47 +1347,80 @@ const skyLayers = SECTORS.map((spec) => {
   return { ribbons, clusters };
 });
 
+const nebulaTileCache = [];
+function getNebulaTile(idx) {
+  if (nebulaTileCache[idx]) return nebulaTileCache[idx];
+  const tw = 320;
+  const th = 480;
+  const c = document.createElement('canvas');
+  c.width = tw;
+  c.height = th;
+  const gctx = c.getContext('2d');
+  const layer = skyLayers[idx];
+  gctx.globalCompositeOperation = 'screen';
+  for (const rb of layer.ribbons) {
+    const cx = rb.x * tw;
+    const baseY = rb.y * th;
+    const rx = rb.rx * th;
+    const ry = rb.ry * th;
+    const midCol = rb.color.replace(/[\d.]+\)$/, '0.06)');
+    for (const wy of [baseY, baseY - th, baseY + th]) {
+      if (wy + ry < -30 || wy - ry > th + 30) continue;
+      for (const wx of [cx, cx - tw, cx + tw]) {
+        if (wx + rx < -30 || wx - rx > tw + 30) continue;
+        gctx.save();
+        gctx.translate(wx, wy);
+        gctx.rotate(rb.rot);
+        gctx.scale(1, ry / rx);
+        const g = gctx.createRadialGradient(0, 0, 0, 0, 0, rx);
+        g.addColorStop(0, rb.color);
+        g.addColorStop(0.55, midCol);
+        g.addColorStop(1, 'rgba(0,0,0,0)');
+        gctx.fillStyle = g;
+        gctx.beginPath();
+        gctx.arc(0, 0, rx, 0, TAU);
+        gctx.fill();
+        gctx.restore();
+      }
+    }
+  }
+  nebulaTileCache[idx] = c;
+  return c;
+}
+
+let cachedSkyKey = '';
+let cachedSkyGrad = null;
+
 export function drawSpaceBackdrop(ctx, w, h, travel, pan, sectorIndex, warpFactor = 0) {
   const idx = Math.max(0, sectorIndex) % SECTORS.length;
   const spec = SECTORS[idx];
   const layer = skyLayers[idx];
 
-  // Crisp deep sky base gradient
-  const grad = ctx.createLinearGradient(0, 0, w * 0.25, h);
-  grad.addColorStop(0, spec.skyTop);
-  grad.addColorStop(1, spec.skyBottom);
-  ctx.fillStyle = grad;
+  // Cached deep sky base gradient (zero per-frame CanvasGradient allocations!)
+  const skyKey = `${idx}|${w | 0}|${h | 0}`;
+  if (skyKey !== cachedSkyKey || !cachedSkyGrad) {
+    cachedSkyKey = skyKey;
+    const grad = ctx.createLinearGradient(0, 0, w * 0.25, h);
+    grad.addColorStop(0, spec.skyTop);
+    grad.addColorStop(1, spec.skyBottom);
+    cachedSkyGrad = grad;
+  }
+  ctx.fillStyle = cachedSkyGrad;
   ctx.fillRect(0, 0, w, h);
 
-  // Silky seamless wrapping nebula clouds (no mirroring, no pixelation!)
-  const spanY = h * 1.5;
-  const offset = (travel * 0.18) % spanY;
-  ctx.save();
-  ctx.globalCompositeOperation = 'screen';
-  for (const rb of layer.ribbons) {
-    const baseY = ((rb.y * spanY + offset) % spanY) - spanY * 0.25;
-    const cx = (rb.x - pan * 0.08) * w;
-    const rx = rb.rx * Math.max(w, h);
-    const ry = rb.ry * Math.max(w, h);
-    // Draw wrapped copies so transition across top/bottom edge is 100% invisible
-    for (const wy of [baseY, baseY - spanY, baseY + spanY]) {
-      if (wy + ry < -60 || wy - ry > h + 60) continue;
-      ctx.save();
-      ctx.translate(cx, wy);
-      ctx.rotate(rb.rot);
-      ctx.scale(1, ry / rx);
-      const g = ctx.createRadialGradient(0, 0, 0, 0, 0, rx);
-      g.addColorStop(0, rb.color);
-      g.addColorStop(0.55, rb.color.replace(/[\d.]+\)$/, '0.06)'));
-      g.addColorStop(1, 'rgba(0,0,0,0)');
-      ctx.fillStyle = g;
-      ctx.beginPath();
-      ctx.arc(0, 0, rx, 0, TAU);
-      ctx.fill();
-      ctx.restore();
-    }
+  // Pre-baked seamless wrapping nebula clouds (2 GPU drawImage blits instead of 14 full-screen radial gradients!)
+  if (spec.dimension !== 'derelict') {
+    const tile = getNebulaTile(idx);
+    const tileH = Math.ceil(h * 1.5);
+    const offset = ((travel * 0.18) % tileH + tileH) % tileH;
+    const panX = Math.round(-pan * 0.08 * w);
+    ctx.save();
+    ctx.globalCompositeOperation = 'screen';
+    const y0 = offset - tileH;
+    ctx.drawImage(tile, panX - w * 0.1, y0, w * 1.2, tileH);
+    ctx.drawImage(tile, panX - w * 0.1, y0 + tileH, w * 1.2, tileH);
+    ctx.restore();
   }
-  ctx.restore();
 
   // Subtle editorial orbital telemetry arcs + bespoke dimension architecture for ALL 8 sectors!
   const arcOffset = (travel * 0.09) % (h * 1.6);
@@ -1364,6 +1466,14 @@ export function drawSpaceBackdrop(ctx, w, h, travel, pan, sectorIndex, warpFacto
     ctx.stroke();
     ctx.setLineDash([]);
     ctx.restore();
+  } else if (spec.dimension === 'derelict') {
+    // Deep cold void behind the shattered hull breaches (solid broken ship hull renders ABOVE stars in drawDerelictHull!)
+    const voidGlow = ctx.createRadialGradient(w * 0.5, h * 0.45, 40, w * 0.5, h * 0.45, Math.max(w, h) * 0.7);
+    voidGlow.addColorStop(0, 'rgba(38, 48, 64, 0.16)');
+    voidGlow.addColorStop(0.55, 'rgba(18, 22, 30, 0.08)');
+    voidGlow.addColorStop(1, 'rgba(2, 3, 6, 0.4)');
+    ctx.fillStyle = voidGlow;
+    ctx.fillRect(0, 0, w, h);
   } else if (spec.dimension === 'caldera') {
     // Caldera Belt: glowing volcanic magma cracks + rising glowing embers across deep forge space
     const riftSpan = h + 320;
@@ -1540,20 +1650,22 @@ export function drawSpaceBackdrop(ctx, w, h, travel, pan, sectorIndex, warpFacto
     }
     ctx.lineWidth = 1;
   }
-  ctx.strokeStyle = spec.arcColor;
-  ctx.lineWidth = 1;
-  ctx.beginPath();
-  ctx.arc(w * 0.86 - pan * 28, arcOffset - h * 0.2, Math.min(w, h) * 0.62, 0, TAU);
-  ctx.stroke();
-  ctx.setLineDash([4, 12]);
-  ctx.beginPath();
-  ctx.arc(w * 0.14 - pan * 18, ((arcOffset + h * 0.8) % (h * 1.6)) - h * 0.2, Math.min(w, h) * 0.44, 0, TAU);
-  ctx.stroke();
-  ctx.setLineDash([]);
+  if (spec.dimension !== 'derelict') {
+    ctx.strokeStyle = spec.arcColor;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.arc(w * 0.86 - pan * 28, arcOffset - h * 0.2, Math.min(w, h) * 0.62, 0, TAU);
+    ctx.stroke();
+    ctx.setLineDash([4, 12]);
+    ctx.beginPath();
+    ctx.arc(w * 0.14 - pan * 18, ((arcOffset + h * 0.8) % (h * 1.6)) - h * 0.2, Math.min(w, h) * 0.44, 0, TAU);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
   ctx.restore();
 
   // Ultra-distant deep-space megastructure & carrier silhouettes in deep parallax (pure atmospheric depth!)
-  if (warpFactor < 0.6) {
+  if (warpFactor < 0.6 && spec.dimension !== 'derelict') {
     const megaAlpha = (1 - warpFactor * 1.6) * 0.34;
     const my1 = ((travel * 0.065 + idx * 230) % (h + 440)) - 220;
     const mx1 = w * (idx % 2 === 0 ? 0.18 : 0.82) - pan * 14;
@@ -1629,7 +1741,9 @@ function paintGlobe(ctx, image, x, y, width) {
 }
 
 export function drawPlanets(ctx, w, h, distance, pan, intro, sectorIndex = 0) {
-  const world = worldCache[Math.max(0, sectorIndex) % worldCache.length];
+  const idx = Math.max(0, sectorIndex) % SECTORS.length;
+  if (!intro && SECTORS[idx].noPlanets) return;
+  const world = worldCache[idx];
   if (intro) {
     if (world.cover) {
       const portrait = w < h;
@@ -1649,4 +1763,475 @@ export function drawPlanets(ctx, w, h, distance, pan, intro, sectorIndex = 0) {
   const x = w * world.lane + (t - 0.5) * width * 0.16 - pan * width * 0.1;
   const y = h * (-0.28 + t * 1.05);
   if (y - width / 2 < h && y + width / 2 > 0) paintGlobe(ctx, world.distant, x, y, width);
+}
+
+function derelictHash(n) {
+  let x = (Math.imul(n | 0, 374761393) + 668265263) | 0;
+  x = Math.imul(x ^ (x >>> 13), 1274126177) | 0;
+  return ((x ^ (x >>> 16)) >>> 0) / 4294967296;
+}
+
+// Pre-baked radial glow sprites for zero per-frame createRadialGradient cost inside TITAN WRECK!
+const glowSpriteCache = {};
+function getGlowSprite(name, inner, mid, outer) {
+  if (glowSpriteCache[name]) return glowSpriteCache[name];
+  const s = 64;
+  const c = document.createElement('canvas');
+  c.width = s;
+  c.height = s;
+  const gc = c.getContext('2d');
+  const g = gc.createRadialGradient(s / 2, s / 2, 1, s / 2, s / 2, s / 2);
+  g.addColorStop(0, inner);
+  g.addColorStop(0.45, mid);
+  g.addColorStop(1, outer);
+  gc.fillStyle = g;
+  gc.fillRect(0, 0, s, s);
+  glowSpriteCache[name] = c;
+  return c;
+}
+
+let derelictGradW = 0;
+let derelictDeckGrad = null;
+let derelictLvGrad = null;
+let derelictRvGrad = null;
+
+// World-space locked, ZERO-teleport interior of a colossal broken dreadnought (rendered ABOVE stars so stars shine through torn hull breaches!)
+export function drawDerelictHull(ctx, w, h, travel, pan, warpFactor = 0) {
+  if (warpFactor >= 0.96) return;
+  const visAlpha = Math.max(0, 1 - warpFactor * 1.15);
+  ctx.save();
+  ctx.globalAlpha = visAlpha;
+
+  const wallW = Math.min(118, Math.max(44, w * 0.098));
+  if (derelictGradW !== (w | 0) || !derelictDeckGrad) {
+    derelictGradW = w | 0;
+    const dg = ctx.createLinearGradient(0, 0, w, 0);
+    dg.addColorStop(0, '#070a0f');
+    dg.addColorStop(0.18, '#10151f');
+    dg.addColorStop(0.5, '#151b26');
+    dg.addColorStop(0.82, '#10151f');
+    dg.addColorStop(1, '#070a0f');
+    derelictDeckGrad = dg;
+    const lv = ctx.createLinearGradient(0, 0, wallW * 1.85, 0);
+    lv.addColorStop(0, 'rgba(2, 3, 6, 0.72)');
+    lv.addColorStop(1, 'rgba(2, 3, 6, 0)');
+    derelictLvGrad = lv;
+    const rv = ctx.createLinearGradient(w, 0, w - wallW * 1.85, 0);
+    rv.addColorStop(0, 'rgba(2, 3, 6, 0.72)');
+    rv.addColorStop(1, 'rgba(2, 3, 6, 0)');
+    derelictRvGrad = rv;
+  }
+  const orangeGlow = getGlowSprite('orange', 'rgba(255, 118, 58, 0.9)', 'rgba(196, 48, 34, 0.36)', 'rgba(196, 48, 34, 0)');
+  const redGlow = getGlowSprite('red', 'rgba(255, 118, 82, 0.95)', 'rgba(218, 42, 32, 0.38)', 'rgba(180, 24, 24, 0)');
+  const cyanGlow = getGlowSprite('cyan', 'rgba(235, 252, 255, 0.96)', 'rgba(92, 214, 255, 0.45)', 'rgba(92, 214, 255, 0)');
+
+  // --- LAYER 1 (Deepest): Solid shattered steel hangar floor with REAL evenodd hull-breach holes showing deep space & stars underneath! ---
+  const bayH = 340;
+  const scroll1 = travel * 0.28;
+  const deckX = w * 0.5 - pan * 14;
+  const deckW = Math.min(w * 0.94, 1120);
+  const deckLeft = deckX - deckW * 0.5;
+  const minBay = Math.floor((scroll1 - h - bayH) / bayH);
+  const maxBay = Math.floor((scroll1 + bayH) / bayH);
+
+  // Build world-space breach polygons once per visible bay (fixed forever to bayId -> ZERO teleporting!)
+  const bayData = [];
+  for (let id = minBay; id <= maxBay; id++) {
+    const y = scroll1 - id * bayH; // Smoothly increases top -> bottom as travel grows!
+    if (y > h + bayH || y + bayH < -bayH) continue;
+    const h0 = derelictHash(id * 17 + 3);
+    const h1 = derelictHash(id * 31 + 11);
+    const h2 = derelictHash(id * 47 + 29);
+    const hasBreach = h0 > 0.26;
+    const side = h1 < 0.5 ? -1 : 1;
+    let breach = null;
+    if (hasBreach) {
+      const bx = deckX + side * deckW * (0.17 + h2 * 0.12);
+      const by = y + bayH * (0.28 + h0 * 0.34);
+      const rx = deckW * (0.11 + h1 * 0.065);
+      const ry = bayH * (0.18 + h2 * 0.11);
+      const pts = [];
+      const verts = 9;
+      for (let k = 0; k < verts; k++) {
+        const a = (k / verts) * TAU;
+        const jag = 0.72 + derelictHash(id * 97 + k * 13) * 0.44;
+        pts.push([bx + Math.cos(a) * rx * jag, by + Math.sin(a) * ry * jag]);
+      }
+      breach = { bx, by, rx, ry, pts };
+    }
+    bayData.push({ id, y, h0, h1, h2, side, breach });
+  }
+
+  // Clip out the jagged hull-breach holes via evenodd so stars & deep space shine cleanly through!
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(0, 0, w, h);
+  for (const bay of bayData) {
+    if (!bay.breach) continue;
+    const pts = bay.breach.pts;
+    ctx.moveTo(pts[0][0], pts[0][1]);
+    for (let k = 1; k < pts.length; k++) ctx.lineTo(pts[k][0], pts[k][1]);
+    ctx.closePath();
+  }
+  ctx.clip('evenodd');
+
+  // Dark weathered armored hull plating fill (cached gradient!)
+  ctx.fillStyle = derelictDeckGrad;
+  ctx.fillRect(0, 0, w, h);
+
+  // Longitudinal armored floor plate seams + recessed spine trench
+  ctx.fillStyle = '#090d14';
+  ctx.fillRect(deckX - 28, 0, 56, h);
+  ctx.strokeStyle = 'rgba(72, 86, 108, 0.24)';
+  ctx.lineWidth = 1.2;
+  for (const frac of [-0.42, -0.26, -0.1, 0.1, 0.26, 0.42]) {
+    const lx = deckX + deckW * frac;
+    ctx.beginPath();
+    ctx.moveTo(lx, 0);
+    ctx.lineTo(lx, h);
+    ctx.stroke();
+  }
+  // Twin dark coolant pipes running along the central reactor spine
+  ctx.strokeStyle = 'rgba(54, 66, 84, 0.55)';
+  ctx.lineWidth = 5;
+  ctx.beginPath();
+  ctx.moveTo(deckX - 15, 0); ctx.lineTo(deckX - 15, h);
+  ctx.moveTo(deckX + 15, 0); ctx.lineTo(deckX + 15, h);
+  ctx.stroke();
+
+  // Per-bay architectural details inside the clipped solid deck
+  for (const bay of bayData) {
+    const { id, y, h0, h1, h2, side } = bay;
+    // Heavy horizontal expansion seam + bolted corner brackets
+    ctx.strokeStyle = 'rgba(84, 98, 120, 0.28)';
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.lineTo(w, y);
+    ctx.stroke();
+
+    // Central spine grates & smoldering cracked reactor core glow
+    for (let gy = y + 24; gy < y + bayH - 20; gy += 48) {
+      ctx.fillStyle = 'rgba(18, 24, 34, 0.85)';
+      ctx.fillRect(deckX - 10, gy, 20, 26);
+      ctx.strokeStyle = 'rgba(76, 92, 114, 0.35)';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(deckX - 10, gy, 20, 26);
+    }
+    if (h0 < 0.52) {
+      // Cracked leaking reactor conduit glowing dim crimson-orange in the central trench (pre-baked glow sprite!)
+      const ry = y + bayH * (0.35 + h1 * 0.3);
+      const glow = 0.55 + 0.45 * Math.sin(travel * 0.04 + id * 1.9);
+      ctx.save();
+      ctx.globalAlpha = visAlpha * 0.36 * glow;
+      ctx.drawImage(orangeGlow, deckX - 58, ry - 58, 116, 116);
+      ctx.restore();
+      ctx.fillStyle = `rgba(255, 168, 92, ${0.42 * glow})`;
+      ctx.fillRect(deckX - 7, ry - 14, 14, 28);
+    }
+
+    // Recessed armored deck panels + cracked interior observation room windows!
+    const roomX = deckX - side * deckW * 0.27;
+    const roomY = y + 52 + h2 * 120;
+    ctx.fillStyle = '#0c1018';
+    ctx.strokeStyle = 'rgba(82, 96, 118, 0.32)';
+    ctx.lineWidth = 1.4;
+    ctx.fillRect(roomX - 44, roomY, 88, 54);
+    ctx.strokeRect(roomX - 44, roomY, 88, 54);
+    // 3 small shuttered/cracked viewport panes (one dimly flickering dead-station green/red!)
+    for (let p = 0; p < 3; p++) {
+      const px = roomX - 34 + p * 24;
+      const lit = (p === 1 && h1 > 0.45) || (p === 2 && h0 < 0.32);
+      const flick = lit ? (Math.sin(travel * 0.11 + id * 3 + p) > -0.35 ? 1 : 0.25) : 0;
+      ctx.fillStyle = lit
+        ? (h2 > 0.5 ? `rgba(104, 212, 186, ${0.16 * flick})` : `rgba(232, 78, 58, ${0.22 * flick})`)
+        : '#06080d';
+      ctx.fillRect(px, roomY + 12, 18, 28);
+      ctx.strokeStyle = 'rgba(74, 88, 108, 0.4)';
+      ctx.strokeRect(px, roomY + 12, 18, 28);
+    }
+
+    // Occasional crashed derelict starfighter silhouette embedded in the hangar deck (massive sense of scale!)
+    if (h2 > 0.64) {
+      const wx = deckX + side * deckW * 0.14;
+      const wy = y + bayH * 0.74;
+      ctx.save();
+      ctx.translate(wx, wy);
+      ctx.rotate((h0 - 0.5) * 1.4);
+      ctx.fillStyle = '#1b222e';
+      ctx.strokeStyle = 'rgba(92, 108, 130, 0.35)';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(0, -24);
+      ctx.lineTo(18, 12);
+      ctx.lineTo(6, 16);
+      ctx.lineTo(0, 6);
+      ctx.lineTo(-15, 14);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      // Scorch streak behind crashed hull
+      ctx.fillStyle = 'rgba(5, 7, 10, 0.6)';
+      ctx.fillRect(-7, 12, 14, 28);
+      ctx.restore();
+    }
+  }
+  ctx.restore(); // end evenodd breach clip!
+
+  // Draw charred torn-metal rims, bent rebar & hot blast embers around each hull-breach hole!
+  for (const bay of bayData) {
+    if (!bay.breach) continue;
+    const { pts, bx, by } = bay.breach;
+    ctx.save();
+    // Outer scorched blast ring
+    ctx.strokeStyle = 'rgba(6, 8, 12, 0.82)';
+    ctx.lineWidth = 11;
+    ctx.beginPath();
+    ctx.moveTo(pts[0][0], pts[0][1]);
+    for (let k = 1; k < pts.length; k++) ctx.lineTo(pts[k][0], pts[k][1]);
+    ctx.closePath();
+    ctx.stroke();
+    // Bright torn steel edge
+    ctx.strokeStyle = 'rgba(126, 142, 166, 0.55)';
+    ctx.lineWidth = 2.2;
+    ctx.stroke();
+    // Bent steel girders/pipes protruding into the dark space void
+    ctx.strokeStyle = 'rgba(104, 120, 142, 0.52)';
+    ctx.lineWidth = 1.8;
+    for (let k = 0; k < pts.length; k += 2) {
+      const [px, py] = pts[k];
+      const dx = (bx - px) * 0.24;
+      const dy = (by - py) * 0.24;
+      ctx.beginPath();
+      ctx.moveTo(px, py);
+      ctx.lineTo(px + dx, py + dy);
+      ctx.stroke();
+    }
+    // Faint smoldering blast ember on one jagged corner (pre-baked sprite!)
+    if (bay.h1 > 0.35) {
+      const [ex, ey] = pts[2];
+      ctx.globalAlpha = visAlpha * 0.5;
+      ctx.drawImage(orangeGlow, ex - 22, ey - 22, 44, 44);
+    }
+    ctx.restore();
+  }
+
+  // --- LAYER 2 (Mid-Parallax): Broken overhead cross-catwalks & snapped steel I-beams with dangling sparking cables! ---
+  const gSpan = 420;
+  const scroll2 = travel * 0.42;
+  const minG = Math.floor((scroll2 - h - gSpan) / gSpan);
+  const maxG = Math.floor((scroll2 + gSpan) / gSpan);
+  for (let gid = minG; gid <= maxG; gid++) {
+    const gy = scroll2 - gid * gSpan;
+    if (gy > h + 90 || gy < -120) continue;
+    const gh0 = derelictHash(gid * 53 + 7);
+    const gh1 = derelictHash(gid * 71 + 19);
+    const leftLen = w * (0.2 + gh0 * 0.2);
+    const rightLen = w * (0.2 + gh1 * 0.2);
+
+    ctx.save();
+    // Drop shadow cast onto the lower deck
+    ctx.fillStyle = 'rgba(2, 3, 6, 0.52)';
+    ctx.fillRect(0, gy + 20, leftLen, 22);
+    ctx.fillRect(w - rightLen, gy + 26, rightLen, 22);
+
+    // Left snapped catwalk / I-beam girder
+    ctx.fillStyle = '#141a24';
+    ctx.strokeStyle = 'rgba(104, 120, 144, 0.44)';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(-6, gy);
+    ctx.lineTo(leftLen, gy + 6);
+    ctx.lineTo(leftLen - 16, gy + 18);
+    ctx.lineTo(leftLen + 7, gy + 30);
+    ctx.lineTo(-6, gy + 26);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Right snapped catwalk / I-beam girder
+    ctx.beginPath();
+    ctx.moveTo(w + 6, gy + 10);
+    ctx.lineTo(w - rightLen, gy + 4);
+    ctx.lineTo(w - rightLen + 15, gy + 19);
+    ctx.lineTo(w - rightLen - 8, gy + 32);
+    ctx.lineTo(w + 6, gy + 36);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Catwalk truss webbing + safety rails
+    ctx.strokeStyle = 'rgba(84, 98, 120, 0.34)';
+    ctx.lineWidth = 1.1;
+    for (let x = 20; x < leftLen - 18; x += 24) {
+      ctx.beginPath();
+      ctx.moveTo(x, gy + 3);
+      ctx.lineTo(x + 12, gy + 23);
+      ctx.stroke();
+    }
+    for (let x = w - 20; x > w - rightLen + 18; x -= 24) {
+      ctx.beginPath();
+      ctx.moveTo(x, gy + 10);
+      ctx.lineTo(x - 12, gy + 31);
+      ctx.stroke();
+    }
+
+    // Dangling severed power cable from the snapped end + intermittent crisp electric sparks!
+    const onLeft = gid % 2 === 0;
+    const tipX = onLeft ? leftLen - 4 : w - rightLen + 4;
+    const tipY = onLeft ? gy + 22 : gy + 26;
+    const sway = Math.sin(travel * 0.04 + gid * 1.9) * 8;
+    ctx.strokeStyle = 'rgba(98, 114, 136, 0.65)';
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.moveTo(tipX, tipY);
+    ctx.quadraticCurveTo(tipX + sway * 0.5, tipY + 22, tipX + sway, tipY + 42);
+    ctx.stroke();
+    const spark = Math.sin(travel * 0.21 + gid * 3.7) * Math.sin(travel * 0.53 + gid);
+    if (spark > 0.62) {
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      const sx = tipX + sway;
+      const sy = tipY + 42;
+      ctx.drawImage(cyanGlow, sx - 22, sy - 22, 44, 44);
+      ctx.strokeStyle = '#e8fbff';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(sx, sy);
+      ctx.lineTo(sx + Math.cos(travel * 0.8 + gid) * 14, sy + Math.sin(travel * 1.1) * 12);
+      ctx.moveTo(sx, sy);
+      ctx.lineTo(sx - Math.sin(travel * 1.2 + gid) * 12, sy + 11);
+      ctx.stroke();
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+
+  // --- LAYER 3 (Foreground Framing — synced to wall turret speed travel * 0.56!): Colossal shattered LEFT & RIGHT bulkhead walls! ---
+  const ribSpan = 220;
+  const scroll3 = travel * 0.56;
+  const minR = Math.floor((scroll3 - h - ribSpan) / ribSpan);
+  const maxR = Math.floor((scroll3 + ribSpan) / ribSpan);
+  const deckTags = ['DECK-01', 'BAY-04', 'HULL-07', 'SEC-09', 'ENG-12', 'DOCK-03'];
+
+  for (const side of [-1, 1]) {
+    const edgeX = side < 0 ? 0 : w;
+    const dir = side < 0 ? 1 : -1;
+
+    // Continuous armored bulkhead wall backing
+    ctx.fillStyle = '#090c13';
+    ctx.fillRect(side < 0 ? 0 : w - wallW * 0.56, 0, wallW * 0.56, h);
+    // Vertical heavy conduit pipes embedded along the bulkhead wall
+    ctx.strokeStyle = 'rgba(74, 88, 110, 0.46)';
+    ctx.lineWidth = 3.5;
+    ctx.beginPath();
+    ctx.moveTo(edgeX + dir * (wallW * 0.24), 0);
+    ctx.lineTo(edgeX + dir * (wallW * 0.24), h);
+    ctx.moveTo(edgeX + dir * (wallW * 0.42), 0);
+    ctx.lineTo(edgeX + dir * (wallW * 0.42), h);
+    ctx.stroke();
+
+    for (let rid = minR; rid <= maxR; rid++) {
+      const ry = scroll3 - rid * ribSpan;
+      if (ry > h + ribSpan || ry + ribSpan < -ribSpan) continue;
+      const rh = derelictHash(rid * 83 + (side < 0 ? 5 : 41));
+      const torn = rh < 0.34;
+      const reach = wallW * (torn ? 0.78 : 1.04);
+
+      // Massive armored structural rib buttress
+      ctx.fillStyle = '#151b26';
+      ctx.strokeStyle = 'rgba(108, 124, 150, 0.48)';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.moveTo(edgeX, ry + 14);
+      ctx.lineTo(edgeX + dir * (reach * 0.85), ry + 24);
+      ctx.lineTo(edgeX + dir * reach, ry + 42);
+      if (torn) {
+        // Jagged explosion bite out of the bulkhead rib!
+        ctx.lineTo(edgeX + dir * (reach * 0.56), ry + 72);
+        ctx.lineTo(edgeX + dir * (reach * 0.9), ry + 104);
+      } else {
+        ctx.lineTo(edgeX + dir * reach, ry + 106);
+      }
+      ctx.lineTo(edgeX + dir * (wallW * 0.56), ry + 132);
+      ctx.lineTo(edgeX, ry + 140);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Inner recessed armor bay door / escape pod hatch or stencil deck label
+      if (!torn) {
+        const px = side < 0 ? edgeX + wallW * 0.46 : edgeX - wallW * 0.46 - 28;
+        ctx.fillStyle = '#0e131c';
+        ctx.strokeStyle = 'rgba(92, 108, 130, 0.4)';
+        ctx.lineWidth = 1.1;
+        ctx.fillRect(px, ry + 44, 28, 48);
+        ctx.strokeRect(px, ry + 44, 28, 48);
+        // Faded caution stripes on the rib header
+        ctx.fillStyle = 'rgba(218, 146, 52, 0.42)';
+        ctx.fillRect(px + 2, ry + 46, 24, 9);
+        ctx.fillStyle = '#0c1017';
+        ctx.fillRect(px + 7, ry + 46, 5, 9);
+        ctx.fillRect(px + 17, ry + 46, 5, 9);
+        // Subtle hull stencil text on wide screens
+        if (wallW >= 82) {
+          ctx.fillStyle = 'rgba(164, 180, 202, 0.36)';
+          ctx.font = '700 8px ui-monospace, monospace';
+          ctx.textAlign = side < 0 ? 'left' : 'right';
+          ctx.fillText(deckTags[Math.abs(rid) % deckTags.length], edgeX + dir * 10, ry + 124);
+        }
+      } else {
+        // Venting gray smoke puff drifting out of the torn bulkhead breach
+        const smPhase = (travel * 0.012 + rid * 0.37) % 1;
+        ctx.fillStyle = `rgba(110, 122, 140, ${(1 - smPhase) * 0.16})`;
+        ctx.beginPath();
+        ctx.arc(edgeX + dir * (reach * 0.72 + smPhase * 28), ry + 76 - smPhase * 18, 10 + smPhase * 18, 0, TAU);
+        ctx.fill();
+      }
+
+      // Rotating crimson-amber emergency beacon casting sweeping warning cone onto the bulkhead!
+      if ((Math.abs(rid) + (side < 0 ? 0 : 1)) % 2 === 0) {
+        const bx = edgeX + dir * (reach * 0.86);
+        const by = ry + 76;
+        const rot = travel * 0.035 + rid * 1.9;
+        const blink = 0.3 + 0.7 * Math.max(0, Math.sin(rot));
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        // Sweeping emergency spotlight cone
+        ctx.translate(bx, by);
+        ctx.rotate(side < 0 ? Math.sin(rot) * 0.65 : Math.PI + Math.sin(rot) * 0.65);
+        const cone = ctx.createLinearGradient(0, 0, 105, 0);
+        cone.addColorStop(0, `rgba(255, 76, 48, ${0.28 * blink})`);
+        cone.addColorStop(1, 'rgba(255, 52, 36, 0)');
+        ctx.fillStyle = cone;
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(105, -28);
+        ctx.lineTo(105, 28);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        const rGlow = 38 * (0.75 + blink * 0.35);
+        ctx.globalAlpha = visAlpha * 0.78 * blink;
+        ctx.drawImage(redGlow, bx - rGlow, by - rGlow, rGlow * 2, rGlow * 2);
+        ctx.globalAlpha = visAlpha;
+        ctx.fillStyle = `rgba(255, 214, 178, ${0.55 + 0.45 * blink})`;
+        ctx.beginPath();
+        ctx.arc(bx, by, 3, 0, TAU);
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+  }
+
+  // Heavy moody side-shadow vignette (cached gradients — zero per-frame allocation!)
+  ctx.fillStyle = derelictLvGrad;
+  ctx.fillRect(0, 0, wallW * 1.85, h);
+  ctx.fillStyle = derelictRvGrad;
+  ctx.fillRect(w - wallW * 1.85, 0, wallW * 1.85, h);
+
+  ctx.restore();
 }

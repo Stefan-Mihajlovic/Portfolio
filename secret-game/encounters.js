@@ -27,6 +27,8 @@ const scores = {
   railgunner: 255,
   teslaorb: 215,
   fabricator: 270,
+  wallturret: 195,
+  arcpylon: 185,
   mine: 25,
 };
 
@@ -136,12 +138,12 @@ export const waveLength = 15.0;
 export function createEnemy(kind, x, y, wave, overrides = {}) {
   const tier = Math.max(0, wave - 1);
   const overclock = Boolean(overrides.overclock);
-  const sec = (overrides.sectorIndex || 0) % 8;
+  const sec = (overrides.sectorIndex || 0) % 9;
   // Asymptotic speed curve: climbs smoothly toward ~1.38x (+14% in Overclock, +7% in Eclipse, +10% in Event Horizon)
   const speed =
     (1 + 0.38 * (1 - Math.exp(-tier * 0.16))) *
     (overclock ? 1.14 : 1) *
-    (sec === 3 ? 1.07 : sec === 7 ? 1.1 : 1);
+    (sec === 4 ? 1.07 : sec === 8 ? 1.1 : 1);
   // Smoothly escalating HP across ALL enemy tiers so higher waves stay engaging even at MK V–VII!
   const hpMult = (1 + tier * 0.24 + Math.log2(1 + tier * 0.65) * 0.35) * (overclock ? 1.2 : 1);
 
@@ -172,6 +174,8 @@ export function createEnemy(kind, x, y, wave, overrides = {}) {
     railgunner: 22,
     teslaorb: 19,
     fabricator: 25,
+    wallturret: 21,
+    arcpylon: 19,
     mine: 10,
   };
   const cruiseMap = {
@@ -201,6 +205,8 @@ export function createEnemy(kind, x, y, wave, overrides = {}) {
     railgunner: 66,
     teslaorb: 78,
     fabricator: 52,
+    wallturret: 72,
+    arcpylon: 72,
     mine: 36,
   };
   const baseHp = {
@@ -230,6 +236,8 @@ export function createEnemy(kind, x, y, wave, overrides = {}) {
     railgunner: 8.5,
     teslaorb: 6.0,
     fabricator: 11.5,
+    wallturret: 5.6,
+    arcpylon: 4.8,
     mine: 2,
   };
   const shardMap = {
@@ -259,6 +267,8 @@ export function createEnemy(kind, x, y, wave, overrides = {}) {
     railgunner: 6,
     teslaorb: 5,
     fabricator: 7,
+    wallturret: 5,
+    arcpylon: 5,
     mine: 1,
   };
   const r = overrides.r ?? rMap[kind] ?? 16;
@@ -366,8 +376,8 @@ export function spawnFormation(enemies, w, wave, beat, playerX, opts = {}) {
       dir,
       overclock,
       sectorIndex,
-      molten: type === 'rock' && (sectorIndex % 8 === 1 || sectorIndex % 8 === 3),
-      cryo: type === 'rock' && sectorIndex % 8 === 5,
+      molten: type === 'rock' && (sectorIndex % 9 === 2 || sectorIndex % 9 === 4),
+      cryo: type === 'rock' && sectorIndex % 9 === 6,
       ...extra,
     });
     enemies.push(foe);
@@ -421,7 +431,7 @@ export function spawnFormation(enemies, w, wave, beat, playerX, opts = {}) {
     }
     add('rock', gapLane + (gapLane > 0.5 ? -0.22 : 0.22), 0.72, -side, { r: 24 });
     add(wave >= 3 ? 'sniper' : 'lancer', gapLane, 0.48, side, { holdY: 0.17, fireIn: 1.3 });
-    if (sectorIndex % 8 === 6 || wave >= 3) {
+    if (sectorIndex % 9 === 1 || sectorIndex % 9 === 7 || wave >= 3) {
       add('volatile', Math.max(0.18, Math.min(0.82, 1 - gapLane)), 0.32, side);
     }
   } else if (kind === 'volatileRocks') {
@@ -1148,6 +1158,129 @@ export function flyEnemy(e, rawDt, w, h, player, shots, sound, enemies, ionWind 
         const aim = Math.atan2(player.x - e.x, Math.max(60, player.y - e.y));
         shots.push({ x: e.x, y: e.y + 8, r: 4, vx: Math.sin(aim) * 185, vy: Math.cos(aim) * 185, hostile: true, color: '#ff8a5c' });
         sound.effect('raider');
+      }
+    }
+    return;
+  }
+
+  if (e.kind === 'wallturret') {
+    // TITAN WRECK Bulkhead Auto-Turret bolted to the left or right shattered ship wall!
+    const side = e.wallSide || -1;
+    e.x = side < 0 ? 28 : w - 28;
+    e.y += (e.vy || 72) * dt;
+    const rawAng = Math.atan2(player.y - e.y, player.x - e.x);
+    if (e.turretAngle === undefined) e.turretAngle = side < 0 ? 0.35 : Math.PI - 0.35;
+    if (!(e.aimLock > 0)) {
+      let diff = rawAng - e.turretAngle;
+      while (diff > Math.PI) diff -= Math.PI * 2;
+      while (diff < -Math.PI) diff += Math.PI * 2;
+      e.turretAngle += diff * (1 - Math.exp(-dt * 4.8));
+    }
+
+    // Laser-variant wall turret locks a crisp red targeting beam then fires a real piercing laser across the corridor!
+    if (e.wallMode === 'laser') {
+      if (e.aimLock > 0) {
+        e.aimLock -= dt;
+        if (e.aimLock <= 0) {
+          const reach = Math.hypot(w, h) * 0.95;
+          const a = e.turretAngle;
+          e.activeBeams = e.activeBeams || [];
+          e.activeBeams.push({
+            x1: e.x + Math.cos(a) * 18,
+            y1: e.y + Math.sin(a) * 18,
+            x2: e.x + Math.cos(a) * reach,
+            y2: e.y + Math.sin(a) * reach,
+            hw: 6.5,
+            kind: 'laser',
+            color: '#ff708c',
+            life: 0.32,
+            maxLife: 0.32,
+          });
+          sound.effect('railLaser');
+          e.fireIn = Math.max(2.1, 2.75 / e.threat);
+        }
+        return;
+      }
+      if (e.y > 38 && e.y < h - 90) {
+        e.fireIn -= dt;
+        if (e.fireIn <= 0) {
+          e.aimLock = 0.64;
+          sound.effect('sniperLock');
+        }
+      }
+      return;
+    }
+
+    // Twin Autocannon wall turret fires snappy 3-round bursts of fast orange tracers!
+    if ((e.burstLeft || 0) > 0) {
+      e.burstTimer = (e.burstTimer || 0) - dt;
+      if (e.burstTimer <= 0) {
+        e.burstLeft--;
+        e.burstTimer = 0.11;
+        const a = e.turretAngle + (Math.random() - 0.5) * 0.06;
+        const spd = 255 + Math.min(60, e.threat * 24);
+        shots.push({
+          x: e.x + Math.cos(a) * 18,
+          y: e.y + Math.sin(a) * 18,
+          r: 4.0,
+          vx: Math.cos(a) * spd,
+          vy: Math.sin(a) * spd,
+          hostile: true,
+          color: '#ff9d57',
+        });
+        sound.effect('minigun');
+      }
+      return;
+    }
+    if (e.y > 36 && e.y < h - 85) {
+      e.fireIn -= dt;
+      if (e.fireIn <= 0) {
+        e.burstLeft = 3;
+        e.burstTimer = 0;
+        e.fireIn = Math.max(1.55, 2.15 / e.threat);
+      }
+    }
+    return;
+  }
+
+  if (e.kind === 'arcpylon') {
+    // TITAN WRECK Malfunctioning Bulkhead Arc-Coil bolted to the hull wall — zaps forked lightning into the corridor!
+    const side = e.wallSide || -1;
+    e.x = side < 0 ? 26 : w - 26;
+    e.y += (e.vy || 72) * dt;
+    if (e.zapWarn > 0) {
+      e.zapWarn -= dt;
+      if (e.zapWarn <= 0) {
+        const reach = Math.min(340, w * 0.42);
+        const a = e.zapDir ?? (side < 0 ? 0.18 : Math.PI - 0.18);
+        e.activeBeams = e.activeBeams || [];
+        e.activeBeams.push({
+          x1: e.x + (side < 0 ? 14 : -14),
+          y1: e.y,
+          x2: e.x + Math.cos(a) * reach,
+          y2: e.y + Math.sin(a) * reach,
+          hw: 7.0,
+          kind: 'zap',
+          color: '#8cf5ff',
+          life: 0.36,
+          maxLife: 0.36,
+        });
+        sound.effect('zap');
+        e.fireIn = Math.max(1.85, 2.45 / e.threat);
+      }
+      return;
+    }
+    if (e.y > 42 && e.y < h - 95) {
+      e.fireIn -= dt;
+      if (e.fireIn <= 0) {
+        const baseA = side < 0 ? 0 : Math.PI;
+        const toP = Math.atan2(player.y - e.y, player.x - e.x);
+        let diff = toP - baseA;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        e.zapDir = baseA + Math.max(-0.55, Math.min(0.55, diff * 0.65));
+        e.zapWarn = 0.56;
+        sound.effect('sniperLock');
       }
     }
     return;

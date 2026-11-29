@@ -12,6 +12,7 @@ import {
   parseCustomCode,
   computeCustomStats,
   drawSpaceBackdrop,
+  drawDerelictHull,
   drawPlanets,
   loadPlanets,
   getSector,
@@ -387,7 +388,7 @@ document.addEventListener('fullscreenchange', syncFullscreen);
 syncFullscreen();
 
 const canvas = document.querySelector('#arena > canvas');
-const ctx = canvas.getContext('2d');
+const ctx = canvas.getContext('2d', { alpha: false, desynchronized: true }) || canvas.getContext('2d');
 const waveLabel = document.querySelector('#wave');
 const panel = document.querySelector('#panel');
 const title = document.querySelector('#title');
@@ -578,6 +579,7 @@ let bulletTime = 0;
 let bossHitTaken = false;
 let ionWind = 0;
 let meteorTimer = 4.5;
+let wallTurretTimer = 1.6;
 let riftWell = null;
 let riftTimer = 4.0;
 let empWave = null;
@@ -652,7 +654,7 @@ function getMultiplier() {
 }
 
 function addScore(base, x, y, showPopup = false, color = PALETTE.paper) {
-  const dimBonus = sectorIndex % 8 === 7 ? 1.25 : 1;
+  const dimBonus = getSector(sectorIndex).dimension === 'singularity' ? 1.25 : 1;
   const mutBonus = sectorMutator?.scoreMult || 1;
   const mult = getMultiplier() * (meta.overclock ? 1.35 : 1) * dimBonus * mutBonus;
   const gained = Math.round(base * mult);
@@ -693,18 +695,31 @@ function triggerHitstop(seconds) {
   hitstop = Math.max(hitstop, seconds);
 }
 
-function resize() {
+let autoDprCap = 1.5;
+let emaFrameMs = 16.6;
+let slowFrames = 0;
+
+function compactInPlace(arr, keep) {
+  let out = 0;
+  for (let i = 0; i < arr.length; i++) {
+    const item = arr[i];
+    if (keep(item)) arr[out++] = item;
+  }
+  arr.length = out;
+}
+
+function resize(keepEntities = false) {
   const box = canvas.getBoundingClientRect();
   if (!box.width || !box.height) return;
   const previousWidth = w;
   const previousHeight = h;
   h = Math.min(720, (460 * box.height) / box.width + 300);
   w = (h * box.width) / box.height;
-  const dpr = Math.min(devicePixelRatio || 1, 2);
+  const dpr = Math.min(devicePixelRatio || 1, autoDprCap);
   canvas.width = Math.round(box.width * dpr);
   canvas.height = Math.round(box.height * dpr);
   ctx.setTransform(canvas.width / w, 0, 0, canvas.height / h, 0, 0);
-  if (previousWidth) {
+  if (previousWidth && !keepEntities) {
     const sx = w / previousWidth;
     const sy = h / previousHeight;
     for (const object of [player, ...enemies, ...shots, ...pickups, ...sparks, ...debris, ...smoke, ...impacts]) {
@@ -712,7 +727,7 @@ function resize() {
       object.y *= sy;
     }
   }
-  pointer = null;
+  if (!keepEntities) pointer = null;
   draw();
 }
 
@@ -803,7 +818,7 @@ function draw() {
   // Seamless, razor-sharp multi-sector orbital backdrop (zero low-res seams)
   drawSpaceBackdrop(ctx, w, h, travel, pan, intro ? 0 : sectorIndex, warpFactor);
 
-  // Deep parallax starfield + dramatic lightspeed hyper-streaks during sector warp
+  // Deep parallax starfield (batched by color to avoid ~120 CSS color parses per frame!)
   const speedStreak =
     warpFactor > 0
       ? 2.5 + warpFactor * 68
@@ -812,15 +827,25 @@ function draw() {
         : player.dashTime > 0
           ? 5.2
           : 2.5;
-  for (const star of stars) {
+  const starMul = intro ? 1.1 : speedStreak;
+  const warpShift = warpFactor * 0.5;
+  const warpThick = warpFactor > 0.25;
+  const warpColActive = warpFactor > 0.35;
+  let lastStarCol = '';
+  for (let i = 0; i < stars.length; i++) {
+    const star = stars[i];
     const z = star.z;
     const x = (((star.x * w - pan * z * 34) % w) + w) % w;
     const y = (star.y * h + travel * z * z) % h;
-    ctx.fillStyle = warpFactor > 0.35 && z > 0.55 ? sector.warpColor : star.warm ? sector.starAccent : sector.starTint;
+    const col = warpColActive && z > 0.55 ? sector.warpColor : star.warm ? sector.starAccent : sector.starTint;
+    if (col !== lastStarCol) {
+      lastStarCol = col;
+      ctx.fillStyle = col;
+    }
     ctx.globalAlpha = Math.min(1, 0.2 + z * (0.56 + warpFactor * 0.35));
-    const len = 0.7 + z * (intro ? 1.1 : speedStreak);
-    const thick = warpFactor > 0.25 ? 0.8 + z * 1.4 : 0.45 + z * 0.95;
-    ctx.fillRect(x, y - len * warpFactor * 0.5, thick, len);
+    const len = 0.7 + z * starMul;
+    const thick = warpThick ? 0.8 + z * 1.4 : 0.45 + z * 0.95;
+    ctx.fillRect(x, y - len * warpShift, thick, len);
   }
 
   // Radial lightspeed tunnel lines & transition flash during hyperspace jump
@@ -874,6 +899,11 @@ function draw() {
     ctx.restore();
   }
   ctx.restore();
+
+  // TITAN WRECK (Derelict Interior): Solid shattered dreadnought hull rendered ABOVE stars so stars shine cleanly through torn hull breaches!
+  if (!intro && sector.dimension === 'derelict') {
+    drawDerelictHull(ctx, w, h, travel, pan, warpFactor);
+  }
 
   // Perspective speed motes
   ctx.strokeStyle = overdriveTime > 0 ? '#ffd7a1' : sector.warpColor;
@@ -1076,13 +1106,7 @@ function draw() {
         const drawLen = totalLen * p;
 
         ctx.save();
-        ctx.strokeStyle = isActive ? `rgba(121, 227, 213, ${0.95 * rawP})` : `rgba(121, 227, 213, ${0.42 * rawP})`;
-        ctx.lineWidth = isActive ? 2.1 : 1.3;
         ctx.setLineDash(isActive ? [] : [5, 4]);
-        if (isActive) {
-          ctx.shadowColor = 'rgba(121, 227, 213, 0.78)';
-          ctx.shadowBlur = 10;
-        }
         ctx.beginPath();
         ctx.moveTo(x0, y0);
         if (drawLen <= seg1) {
@@ -1093,6 +1117,13 @@ function draw() {
           const t2 = seg2 > 0 ? (drawLen - seg1) / seg2 : 1;
           ctx.lineTo(x1 + (x2 - x1) * t2, y1 + (y2 - y1) * t2);
         }
+        if (isActive) {
+          ctx.strokeStyle = `rgba(121, 227, 213, ${0.28 * rawP})`;
+          ctx.lineWidth = 6.2;
+          ctx.stroke();
+        }
+        ctx.strokeStyle = isActive ? `rgba(121, 227, 213, ${0.95 * rawP})` : `rgba(121, 227, 213, ${0.42 * rawP})`;
+        ctx.lineWidth = isActive ? 2.1 : 1.3;
         ctx.stroke();
         ctx.restore();
 
@@ -1126,8 +1157,8 @@ function draw() {
     }
   }
 
-  // Sector 3 (Opal Expanse) subtle visual ion drift current streaks
-  if (sectorIndex % 4 === 2 && !warp && Math.abs(ionWind) > 6) {
+  // Opal Expanse subtle visual ion drift current streaks
+  if (getSector(sectorIndex).dimension === 'aurora' && !warp && Math.abs(ionWind) > 6) {
     ctx.save();
     ctx.strokeStyle = 'rgba(196, 172, 255, 0.14)';
     ctx.lineWidth = 1.2;
@@ -1182,13 +1213,14 @@ function draw() {
   // Interactive Space Mechanics: Orbital Boost Gates (Sector 1/3) + In-Arena Risk/Reward Dilemma Gates!
   if (boostRing && mode === 'playing') {
     const pulse = 0.72 + 0.28 * Math.sin(time * 9);
-    const col = sectorIndex % 8 === 2 ? '#d2b8ff' : '#79e3d5';
+    const isAurora = getSector(sectorIndex).dimension === 'aurora';
+    const col = isAurora ? '#d2b8ff' : '#79e3d5';
     ctx.save();
     ctx.translate(boostRing.x, boostRing.y);
     ctx.globalCompositeOperation = 'lighter';
     const g = ctx.createRadialGradient(0, 0, boostRing.r * 0.25, 0, 0, boostRing.r * 1.25);
-    g.addColorStop(0, sectorIndex % 8 === 2 ? 'rgba(210, 184, 255, 0.08)' : 'rgba(121, 227, 213, 0.08)');
-    g.addColorStop(0.75, sectorIndex % 8 === 2 ? 'rgba(210, 184, 255, 0.28)' : 'rgba(121, 227, 213, 0.28)');
+    g.addColorStop(0, isAurora ? 'rgba(210, 184, 255, 0.08)' : 'rgba(121, 227, 213, 0.08)');
+    g.addColorStop(0.75, isAurora ? 'rgba(210, 184, 255, 0.28)' : 'rgba(121, 227, 213, 0.28)');
     g.addColorStop(1, 'rgba(0,0,0,0)');
     ctx.fillStyle = g;
     ctx.beginPath();
@@ -1973,6 +2005,70 @@ function draw() {
     ctx.arc(0, 0, s.r + 2.0, 0, TAU);
     ctx.fill();
 
+    if (s.sawBoomerang) {
+      // Giant spinning plasma chakram / boomerang saw blade!
+      const spin = s.sawSpin || time * 16;
+      ctx.rotate(spin);
+      ctx.fillStyle = '#090e18';
+      ctx.beginPath();
+      const teeth = 8;
+      for (let i = 0; i < teeth * 2; i++) {
+        const a = (i * Math.PI) / teeth;
+        const rr = i % 2 === 0 ? s.r + 3.8 : s.r - 2.2;
+        if (i === 0) ctx.moveTo(Math.cos(a) * rr, Math.sin(a) * rr);
+        else ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = s.sawPhase === 'hover' ? '#fff3c4' : s.color || '#ff6e9c';
+      ctx.beginPath();
+      for (let i = 0; i < teeth * 2; i++) {
+        const a = (i * Math.PI) / teeth;
+        const rr = i % 2 === 0 ? s.r + 1.8 : s.r - 3.6;
+        if (i === 0) ctx.moveTo(Math.cos(a) * rr, Math.sin(a) * rr);
+        else ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(0, 0, s.r * 0.36, 0, TAU);
+      ctx.fill();
+      ctx.restore();
+      continue;
+    }
+
+    if (s.bossMissile) {
+      // Sleek homing boss micro-missile with blazing tail plume!
+      const ang = Math.atan2(s.vy, s.vx);
+      ctx.rotate(ang);
+      ctx.fillStyle = 'rgba(255, 168, 72, 0.72)';
+      ctx.beginPath();
+      ctx.moveTo(-6, -3);
+      ctx.lineTo(-14 - Math.random() * 4, 0);
+      ctx.lineTo(-6, 3);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#090e18';
+      ctx.beginPath();
+      ctx.moveTo(9, 0);
+      ctx.lineTo(-6, -4.8);
+      ctx.lineTo(-4, 0);
+      ctx.lineTo(-6, 4.8);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = s.color || '#ff8a5c';
+      ctx.beginPath();
+      ctx.moveTo(7, 0);
+      ctx.lineTo(-4.2, -3.1);
+      ctx.lineTo(-2.8, 0);
+      ctx.lineTo(-4.2, 3.1);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+      continue;
+    }
+
     ctx.fillStyle = s.flash > 0 ? '#ffffff' : s.color || '#ff7d52';
     ctx.beginPath();
     ctx.arc(0, 0, s.r + 0.6, 0, TAU);
@@ -2655,8 +2751,8 @@ function killEnemy(e) {
     life: 0.16,
     maxLife: 0.16,
   });
-  // Sector 6 Cryo Asteroids shatter into a frost wave that freezes & slows nearby enemies!
-  if (isRock && (e.cryo || sectorIndex % 8 === 5) && e.split) {
+  // Cryo Nebula asteroids shatter into a frost wave that freezes & slows nearby enemies!
+  if (isRock && (e.cryo || getSector(sectorIndex).dimension === 'cryo') && e.split) {
     shockwaves.push({ x: e.x, y: e.y, radius: 165, color: '#9ee8ff', life: 0.36, maxLife: 0.36 });
     let slowed = 0;
     for (const foe of enemies) {
@@ -2875,76 +2971,129 @@ function renderVitals() {
     lastVitalsShields = shields;
   }
   const critical = shields === 0 && hull <= 1;
-  vitalsEl.setAttribute('aria-label', `${hull} of ${maxHull} hull, ${shields} of ${maxShields} shields`);
-  vitalsEl.classList.toggle('critical', critical);
-  hullCountEl.textContent = `${hull}/${maxHull}`;
-  shieldCount.textContent = `${shields}/${maxShields}`;
-  shieldHud.classList.toggle('is-critical', critical);
-  shieldHud.classList.toggle('is-hit', hitFlash > 0.08);
-  shieldHud.classList.toggle('is-overshield', overshieldTime > 0);
-  overshieldBadge.hidden = overshieldTime <= 0;
-  if (overshieldTime > 0) overshieldTimeEl.textContent = `${overshieldTime.toFixed(1)}s`;
+  const vitKey = `${hull}|${maxHull}|${shields}|${maxShields}`;
+  if (hudCache.vitKey !== vitKey) {
+    hudCache.vitKey = vitKey;
+    vitalsEl.setAttribute('aria-label', `${hull} of ${maxHull} hull, ${shields} of ${maxShields} shields`);
+    hullCountEl.textContent = `${hull}/${maxHull}`;
+    shieldCount.textContent = `${shields}/${maxShields}`;
+  }
+  if (hudCache.vitCrit !== critical) {
+    hudCache.vitCrit = critical;
+    vitalsEl.classList.toggle('critical', critical);
+    shieldHud.classList.toggle('is-critical', critical);
+  }
+  const isHit = hitFlash > 0.08;
+  if (hudCache.vitHit !== isHit) {
+    hudCache.vitHit = isHit;
+    shieldHud.classList.toggle('is-hit', isHit);
+  }
+  const hasOs = overshieldTime > 0;
+  if (hudCache.vitOs !== hasOs) {
+    hudCache.vitOs = hasOs;
+    shieldHud.classList.toggle('is-overshield', hasOs);
+    overshieldBadge.hidden = !hasOs;
+  }
+  if (hasOs) setHudText('osTime', overshieldTimeEl, `${overshieldTime.toFixed(1)}s`);
+}
+
+const hudCache = Object.create(null);
+function setHudText(key, el, val) {
+  if (!el || hudCache[key] === val) return;
+  hudCache[key] = val;
+  el.textContent = val;
+}
+function setHudAttr(key, el, prop, val) {
+  if (!el || hudCache[key] === val) return;
+  hudCache[key] = val;
+  el[prop] = val;
+}
+function setHudDataset(key, el, prop, val) {
+  if (!el || hudCache[key] === val) return;
+  hudCache[key] = val;
+  el.dataset[prop] = val;
+}
+function setHudStyle(key, el, prop, val) {
+  if (!el || hudCache[key] === val) return;
+  hudCache[key] = val;
+  if (prop.startsWith('--')) el.style.setProperty(prop, val);
+  else el.style[prop] = val;
 }
 
 function updateHud() {
-  scoreLabel.textContent = formatScore(displayScore);
-  runCoinsHud.textContent = runCoins.toLocaleString();
+  const dispScoreInt = Math.floor(displayScore);
+  if (hudCache.score !== dispScoreInt) {
+    hudCache.score = dispScoreInt;
+    scoreLabel.textContent = formatScore(dispScoreInt);
+  }
+  if (hudCache.coins !== runCoins) {
+    hudCache.coins = runCoins;
+    runCoinsHud.textContent = runCoins.toLocaleString();
+  }
   renderVitals();
 
   // Combo indicator
   const mult = getMultiplier();
-  comboHud.hidden = combo < 2;
-  if (!comboHud.hidden) {
-    comboMultEl.textContent = `×${mult.toFixed(2).replace(/\.00$/, '.0')}`;
-    comboHud.dataset.tier = mult >= 3 ? 'high' : 'base';
-    comboHud.style.setProperty('--combo-life', `${Math.max(0, (comboTimer / 4.2) * 100)}%`);
+  const comboHidden = combo < 2;
+  setHudAttr('comboHidden', comboHud, 'hidden', comboHidden);
+  if (!comboHidden) {
+    setHudText('comboMult', comboMultEl, `×${mult.toFixed(2).replace(/\.00$/, '.0')}`);
+    setHudDataset('comboTier', comboHud, 'tier', mult >= 3 ? 'high' : 'base');
+    const cPct = `${Math.round(Math.max(0, (comboTimer / 4.2) * 200)) * 0.5}%`;
+    setHudStyle('comboLife', comboHud, '--combo-life', cPct);
   }
 
   // Weapon & mode dock (supports MK I through MK VII + Chicken Invaders thermal gauge!)
   const roman = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII'][clamp(weaponLevel - 1, 0, 6)];
-  weaponTierEl.textContent = weaponOvercharge > 0 ? `MK ${roman} +${weaponOvercharge}` : `MK ${roman}`;
-  weaponTierEl.dataset.overcharged = String(weaponOvercharge > 0);
+  setHudText('wTier', weaponTierEl, weaponOvercharge > 0 ? `MK ${roman} +${weaponOvercharge}` : `MK ${roman}`);
+  setHudDataset('wOc', weaponTierEl, 'overcharged', String(weaponOvercharge > 0));
   const focused = preciseSteering();
-  fireModeEl.textContent = weaponOverheated ? 'LOCKED' : overdriveTime > 0 ? 'OVERDRIVE' : focused ? 'LANCE' : 'WIDE';
-  fireModeEl.classList.toggle('focus-on', focused && overdriveTime <= 0 && !weaponOverheated);
-  fireModeEl.classList.toggle('overdrive-on', overdriveTime > 0 && !weaponOverheated);
-  rapidBadgeEl.hidden = rapidFireTime <= 0;
-  if (rapidFireTime > 0) rapidBadgeEl.textContent = `RAPID ${rapidFireTime.toFixed(1)}s`;
+  setHudText('fMode', fireModeEl, weaponOverheated ? 'LOCKED' : overdriveTime > 0 ? 'OVERDRIVE' : focused ? 'LANCE' : 'WIDE');
+  const focusOn = focused && overdriveTime <= 0 && !weaponOverheated;
+  const odOn = overdriveTime > 0 && !weaponOverheated;
+  if (hudCache.focusOn !== focusOn) { hudCache.focusOn = focusOn; fireModeEl.classList.toggle('focus-on', focusOn); }
+  if (hudCache.odOn !== odOn) { hudCache.odOn = odOn; fireModeEl.classList.toggle('overdrive-on', odOn); }
+  const rapidHidden = rapidFireTime <= 0;
+  setHudAttr('rapidHidden', rapidBadgeEl, 'hidden', rapidHidden);
+  if (!rapidHidden) setHudText('rapidTxt', rapidBadgeEl, `RAPID ${rapidFireTime.toFixed(1)}s`);
   if (creativeBadgeEl) {
     if (teslaTime > 0) {
-      creativeBadgeEl.hidden = false;
-      creativeBadgeEl.dataset.tone = 'tesla';
-      creativeBadgeEl.textContent = `TESLA ${teslaTime.toFixed(1)}s`;
+      setHudAttr('cHidden', creativeBadgeEl, 'hidden', false);
+      setHudDataset('cTone', creativeBadgeEl, 'tone', 'tesla');
+      setHudText('cTxt', creativeBadgeEl, `TESLA ${teslaTime.toFixed(1)}s`);
     } else if (ricochetTime > 0) {
-      creativeBadgeEl.hidden = false;
-      creativeBadgeEl.dataset.tone = 'ricochet';
-      creativeBadgeEl.textContent = `RICOCHET ${ricochetTime.toFixed(1)}s`;
+      setHudAttr('cHidden', creativeBadgeEl, 'hidden', false);
+      setHudDataset('cTone', creativeBadgeEl, 'tone', 'ricochet');
+      setHudText('cTxt', creativeBadgeEl, `RICOCHET ${ricochetTime.toFixed(1)}s`);
     } else if (cryoShotTime > 0) {
-      creativeBadgeEl.hidden = false;
-      creativeBadgeEl.dataset.tone = 'cryo';
-      creativeBadgeEl.textContent = `CRYO ${cryoShotTime.toFixed(1)}s`;
+      setHudAttr('cHidden', creativeBadgeEl, 'hidden', false);
+      setHudDataset('cTone', creativeBadgeEl, 'tone', 'cryo');
+      setHudText('cTxt', creativeBadgeEl, `CRYO ${cryoShotTime.toFixed(1)}s`);
     } else if (droneTime > 0 && droneCount > 0) {
-      creativeBadgeEl.hidden = false;
-      creativeBadgeEl.dataset.tone = 'drone';
-      creativeBadgeEl.textContent = `WINGMAN${droneCount > 1 ? ' ×2' : ''} ${droneTime.toFixed(0)}s`;
+      setHudAttr('cHidden', creativeBadgeEl, 'hidden', false);
+      setHudDataset('cTone', creativeBadgeEl, 'tone', 'drone');
+      setHudText('cTxt', creativeBadgeEl, `WINGMAN${droneCount > 1 ? ' ×2' : ''} ${droneTime.toFixed(0)}s`);
     } else if (aegisOrbCount > 0) {
-      creativeBadgeEl.hidden = false;
-      creativeBadgeEl.dataset.tone = 'orbs';
-      creativeBadgeEl.textContent = `ORBS ×${aegisOrbCount}`;
+      setHudAttr('cHidden', creativeBadgeEl, 'hidden', false);
+      setHudDataset('cTone', creativeBadgeEl, 'tone', 'orbs');
+      setHudText('cTxt', creativeBadgeEl, `ORBS ×${aegisOrbCount}`);
     } else {
-      creativeBadgeEl.hidden = true;
+      setHudAttr('cHidden', creativeBadgeEl, 'hidden', true);
     }
   }
-  focusChip.dataset.active = String(focused);
-  autofireBtn.setAttribute('aria-pressed', String(autoFire));
+  setHudDataset('focusChip', focusChip, 'active', String(focused));
+  const afStr = String(autoFire);
+  if (hudCache.af !== afStr) { hudCache.af = afStr; autofireBtn.setAttribute('aria-pressed', afStr); }
 
   const effRig = getEffectiveRig();
   const heatState = weaponOverheated ? 'overheat' : ventBoostTime > 0 ? 'vent' : weaponHeat >= 70 ? 'warm' : 'cool';
-  heatBlockEl.dataset.state = heatState;
-  heatBlockEl.dataset.vent = String(weaponOverheated && !ventAttempted);
-  heatFillEl.style.width = `${clamp(weaponHeat, 0, 100).toFixed(1)}%`;
-  heatPctEl.textContent = effRig.noOverheat ? 'CRYO' : `${Math.round(weaponHeat)}%`;
-  heatLabelEl.textContent =
+  setHudDataset('hState', heatBlockEl, 'state', heatState);
+  setHudDataset('hVent', heatBlockEl, 'vent', String(weaponOverheated && !ventAttempted));
+  setHudStyle('hFill', heatFillEl, 'width', `${Math.round(clamp(weaponHeat, 0, 100) * 2) * 0.5}%`);
+  setHudText('hPct', heatPctEl, effRig.noOverheat ? 'CRYO' : `${Math.round(weaponHeat)}%`);
+  setHudText(
+    'hLbl',
+    heatLabelEl,
     effRig.noOverheat
       ? 'NO HEAT'
       : weaponOverheated && !ventAttempted
@@ -2955,30 +3104,33 @@ function updateHud() {
             ? 'VENT BOOST'
             : overdriveTime > 0
               ? 'NO HEAT'
-              : 'HEAT';
-  heatLabelEl.classList.toggle('is-overheat', weaponOverheated);
-  heatLabelEl.classList.toggle('is-warm', !weaponOverheated && weaponHeat >= 70);
+              : 'HEAT',
+  );
+  const hOver = weaponOverheated;
+  const hWarm = !weaponOverheated && weaponHeat >= 70;
+  if (hudCache.hOver !== hOver) { hudCache.hOver = hOver; heatLabelEl.classList.toggle('is-overheat', hOver); }
+  if (hudCache.hWarm !== hWarm) { hudCache.hWarm = hWarm; heatLabelEl.classList.toggle('is-warm', hWarm); }
 
   // Nova / Overdrive dock
   const pct = overdriveTime > 0 ? Math.min(100, (overdriveTime / 4.8) * 100) : Math.min(100, novaCharge);
-  novaFill.style.width = `${pct.toFixed(1)}%`;
-  novaPct.textContent = overdriveTime > 0 ? `${overdriveTime.toFixed(1)}s` : `${Math.floor(novaCharge)}%`;
-  novaLabel.textContent = overdriveTime > 0 ? 'OVERDRIVE' : novaCharge >= 50 ? 'NOVA READY' : 'NOVA';
-  novaBlock.dataset.ready = String(novaCharge >= 50);
-  novaBlock.dataset.overdrive = String(overdriveTime > 0);
-  dashPip.dataset.ready = String(player.dashCd <= 0);
-  novaHint.dataset.ready = String(novaCharge >= 50);
-  const dashReady = player.dashCd <= 0;
-  const dashMaxCd = Math.max(0.4, getEffectiveRig().dashCd);
-  const dashFill = dashReady ? 100 : clamp((1 - player.dashCd / dashMaxCd) * 100, 0, 100);
+  setHudStyle('nFill', novaFill, 'width', `${Math.round(pct * 2) * 0.5}%`);
+  setHudText('nPct', novaPct, overdriveTime > 0 ? `${overdriveTime.toFixed(1)}s` : `${Math.floor(novaCharge)}%`);
+  setHudText('nLbl', novaLabel, overdriveTime > 0 ? 'OVERDRIVE' : novaCharge >= 50 ? 'NOVA READY' : 'NOVA');
   const novaReady = novaCharge >= 50;
-  touchDash.disabled = !dashReady;
-  touchDash.dataset.ready = String(dashReady);
-  touchDash.style.setProperty('--fill', `${dashFill.toFixed(1)}%`);
-  touchNova.disabled = !novaReady;
-  touchNova.dataset.ready = String(novaReady);
-  touchNova.dataset.full = String(novaCharge >= 99.5);
-  touchNova.style.setProperty('--fill', `${Math.min(100, novaCharge).toFixed(1)}%`);
+  const dashReady = player.dashCd <= 0;
+  setHudDataset('nReady', novaBlock, 'ready', String(novaReady));
+  setHudDataset('nOd', novaBlock, 'overdrive', String(overdriveTime > 0));
+  setHudDataset('dPip', dashPip, 'ready', String(dashReady));
+  setHudDataset('nHint', novaHint, 'ready', String(novaReady));
+  const dashMaxCd = Math.max(0.4, effRig.dashCd);
+  const dashFill = dashReady ? 100 : clamp((1 - player.dashCd / dashMaxCd) * 100, 0, 100);
+  setHudAttr('tDashDis', touchDash, 'disabled', !dashReady);
+  setHudDataset('tDashRdy', touchDash, 'ready', String(dashReady));
+  setHudStyle('tDashFill', touchDash, '--fill', `${Math.round(dashFill * 2) * 0.5}%`);
+  setHudAttr('tNovaDis', touchNova, 'disabled', !novaReady);
+  setHudDataset('tNovaRdy', touchNova, 'ready', String(novaReady));
+  setHudDataset('tNovaFull', touchNova, 'full', String(novaCharge >= 99.5));
+  setHudStyle('tNovaFill', touchNova, '--fill', `${Math.round(Math.min(100, novaCharge) * 2) * 0.5}%`);
 }
 
 function computeRank() {
@@ -3152,6 +3304,7 @@ function launch() {
   bossHitTaken = false;
   ionWind = 0;
   meteorTimer = 4.5;
+  wallTurretTimer = 1.6;
   riftWell = null;
   riftTimer = 4.0;
   empWave = null;
@@ -3637,12 +3790,12 @@ function update(dt) {
   }
   const worldDt = bulletTime > 0 ? dt * 0.36 : dt;
 
-  // Sector-specific environmental effects across ALL 8 Dimensions!
-  const secMod = sectorIndex % 8;
-  ionWind = secMod === 2 && !warp ? Math.sin(time * 0.75) * 48 : 0;
+  // Sector-specific environmental effects across ALL 9 Dimensions!
+  const secDim = getSector(sectorIndex).dimension;
+  ionWind = secDim === 'aurora' && !warp ? Math.sin(time * 0.75) * 48 : 0;
 
-  // Sector 1 (Pelagic Rim) & Sector 3 (Opal Expanse): Interactive Orbital Boost Gates (+Nova, instant cool, +250 score!)
-  if ((secMod === 0 || secMod === 2) && !warp && !boss) {
+  // Pelagic Rim & Opal Expanse: Interactive Orbital Boost Gates (+Nova, instant cool, +250 score!)
+  if ((secDim === 'shipyard' || secDim === 'aurora') && !warp && !boss) {
     if (boostRing) {
       boostRing.y += 112 * worldDt;
       if (Math.hypot(player.x - boostRing.x, player.y - boostRing.y) < boostRing.r + player.r * 0.6) {
@@ -3669,20 +3822,46 @@ function update(dt) {
     boostRing = null;
   }
 
-  // Sector 2 (Caldera Belt), Sector 4 (Eclipse Corona) & Sector 8 (Event Horizon): Diagonal molten meteor surges!
-  if ((secMod === 1 || secMod === 3 || secMod === 7) && !warp && !boss) {
+  // TITAN WRECK (Derelict Interior): Destructible Bulkhead Wall Turrets & Arc-Coils bolted to the broken hull walls!
+  if (secDim === 'derelict' && !warp && !boss && spawnCount < nextBossAtSpawn) {
+    wallTurretTimer -= worldDt;
+    if (wallTurretTimer <= 0) {
+      wallTurretTimer = between(3.1, 4.6);
+      const activeWalls = enemies.filter((e) => !e.dead && (e.kind === 'wallturret' || e.kind === 'arcpylon')).length;
+      if (activeWalls < 3) {
+        const side = Math.random() < 0.5 ? -1 : 1;
+        const roll = Math.random();
+        const kind = roll < 0.34 ? 'arcpylon' : 'wallturret';
+        const wallMode = roll >= 0.68 ? 'laser' : 'autocannon';
+        enemies.push(
+          createEnemy(kind, side < 0 ? 28 : w - 28, -26, currentWave, {
+            wallSide: side,
+            wallMode,
+            vy: 72,
+            fireIn: between(0.85, 1.35),
+            overclock: meta.overclock,
+            sectorIndex,
+          }),
+        );
+      }
+    }
+  }
+
+  // Caldera Belt, Eclipse Corona, Event Horizon (molten meteors) & Titan Wreck (drifting broken hull wreckage slabs!)
+  if ((secDim === 'caldera' || secDim === 'corona' || secDim === 'singularity' || secDim === 'derelict') && !warp && !boss) {
     meteorTimer -= worldDt;
     if (meteorTimer <= 0) {
-      meteorTimer = between(secMod === 1 ? 4.4 : 3.6, secMod === 1 ? 6.2 : 5.4);
+      meteorTimer = between(secDim === 'derelict' ? 3.8 : secDim === 'caldera' ? 4.4 : 3.6, secDim === 'caldera' ? 6.2 : 5.4);
       const fromLeft = Math.random() < 0.5;
+      const isWreck = secDim === 'derelict';
       const m = createEnemy('rock', fromLeft ? -18 : w + 18, between(40, h * 0.32), currentWave, {
-        r: between(14, 19),
-        hp: 2,
-        maxHp: 2,
+        r: between(isWreck ? 16 : 14, isWreck ? 22 : 19),
+        hp: isWreck ? 3 : 2,
+        maxHp: isWreck ? 3 : 2,
         split: false,
-        molten: true,
-        vx: (fromLeft ? 1 : -1) * between(165, 225),
-        vy: between(120, 175),
+        molten: !isWreck,
+        vx: (fromLeft ? 1 : -1) * between(isWreck ? 110 : 165, isWreck ? 165 : 225),
+        vy: between(isWreck ? 95 : 120, isWreck ? 145 : 175),
         points: 85,
         shards: 3,
         overclock: meta.overclock,
@@ -3797,8 +3976,8 @@ function update(dt) {
       }
     }
   }
-  // Sector 5 (Astral Rift) & Sector 8 (Event Horizon): Periodic Gravity Anomaly Well curving bullets & charging Nova nearby!
-  if ((secMod === 4 || secMod === 7) && !warp && !boss) {
+  // Astral Rift & Event Horizon: Periodic Gravity Anomaly Well curving bullets & charging Nova nearby!
+  if ((secDim === 'rift' || secDim === 'singularity') && !warp && !boss) {
     if (riftWell) {
       riftWell.life -= worldDt;
       const distP = Math.hypot(riftWell.x - player.x, riftWell.y - player.y);
@@ -3826,8 +4005,8 @@ function update(dt) {
   } else {
     riftWell = null;
   }
-  // Sector 7 (Iron Graveyard): Segmented horizontal EMP Pulse Barrier with a clear Safe Gap (dodge through gap OR Phase Dash the bar for bonus!)
-  if (secMod === 6 && !warp && !boss) {
+  // Iron Graveyard: Segmented horizontal EMP Pulse Barrier with a clear Safe Gap (dodge through gap OR Phase Dash the bar for bonus!)
+  if (secDim === 'graveyard' && !warp && !boss) {
     if (empWave) {
       if (empWave.warn > 0) {
         empWave.warn -= worldDt;
@@ -4052,8 +4231,8 @@ function update(dt) {
   const wantsFire = !controlsLocked && (keys.has('Space') || Boolean(pointer) || autoFire);
   const isFiring = wantsFire && !weaponOverheated;
 
-  // Cryo Nebula (Sector 6) sub-zero atmosphere cools weapons +40% faster!
-  const cryoCoolBonus = sectorIndex % 8 === 5 ? 1.4 : 1;
+  // Cryo Nebula sub-zero atmosphere cools weapons +40% faster!
+  const cryoCoolBonus = getSector(sectorIndex).dimension === 'cryo' ? 1.4 : 1;
 
   if (overdriveTime > 0 || rig.noOverheat) {
     // Nova Overdrive or Level 4 Cryo Cooling Core keeps barrels ice-cool!
@@ -4387,6 +4566,64 @@ function update(dt) {
       }
     }
 
+    // Boss Black-Hole Vortex pull & singularity core hazard!
+    if (enemy === boss && !enemy.dead && enemy.vortex && enemy.vortex.t >= enemy.vortex.warn) {
+      const vx = enemy.vortex;
+      const gx = vx.x - player.x;
+      const gy = vx.y - player.y;
+      const gd = Math.hypot(gx, gy) || 1;
+      if (player.dashTime <= 0 && !controlsLocked && gd < 380) {
+        const pull = (enemy.isFinalPhase ? 128 : 98) * worldDt;
+        player.x = clamp(player.x + (gx / gd) * pull, 19, w - 19);
+        player.y = clamp(player.y + (gy / gd) * pull, 24, h - 24);
+      }
+      if (gd < vx.r * 0.68 + player.r && player.dashTime <= 0 && overshieldTime <= 0) {
+        hitPlayer();
+        if (hull <= 0) return;
+      }
+    }
+
+    // Boss Orbital Meteor Mortar Impact Bursts!
+    if (enemy === boss && !enemy.dead && enemy.meteorBursts && enemy.meteorBursts.length > 0) {
+      for (const mb of enemy.meteorBursts) {
+        if (mb.life < mb.maxLife * 0.35) continue;
+        if (Math.hypot(player.x - mb.x, player.y - mb.y) < mb.r * 0.92 + player.r) {
+          if (player.dashTime > 0 || overshieldTime > 0) continue;
+          hitPlayer();
+          if (hull <= 0) return;
+          break;
+        }
+      }
+    }
+
+    // Boss Mirror Laser Guillotine Walls!
+    if (enemy === boss && !enemy.dead && enemy.mirrorWalls && enemy.mirrorWalls.active) {
+      const mw = enemy.mirrorWalls;
+      if ((player.x - player.r < mw.leftX + 5 || player.x + player.r > mw.rightX - 5) && player.dashTime <= 0 && overshieldTime <= 0) {
+        hitPlayer();
+        if (hull <= 0) return;
+      }
+    }
+
+    // Boss Nova Expanding Pulse Shock-Rings (pass through the safe gap or Phase-Dash through!)
+    if (enemy === boss && !enemy.dead && enemy.pulseRings && enemy.pulseRings.length > 0) {
+      for (const pr of enemy.pulseRings) {
+        if (pr.r <= 14) continue;
+        const d = Math.hypot(player.x - pr.x, player.y - pr.y);
+        if (Math.abs(d - pr.r) < 7.5 + player.r) {
+          const pAng = Math.atan2(player.x - pr.x, player.y - pr.y);
+          let diff = Math.abs(pAng - pr.gapAngle) % TAU;
+          if (diff > Math.PI) diff = TAU - diff;
+          if (diff > pr.gapWidth * 0.5) {
+            if (player.dashTime > 0 || overshieldTime > 0) continue;
+            hitPlayer();
+            if (hull <= 0) return;
+            break;
+          }
+        }
+      }
+    }
+
     // Active Laser-Tether collision between linked gate drones!
     if (!enemy.dead && enemy.linkPartner && !enemy.linkPartner.dead && (enemy.tetherWarmup || 0) <= 0) {
       const d = pointToSegmentDist(player.x, player.y, enemy.x, enemy.y, enemy.linkPartner.x, enemy.linkPartner.y);
@@ -4473,6 +4710,66 @@ function update(dt) {
       s.vx = Math.sin(ang) * spd;
       s.vy = Math.cos(ang) * spd;
     }
+    // Returning Giant Plasma Saw Chakrams (fly out -> hover buzzing -> boomerang back!)
+    if (s.hostile && s.sawBoomerang) {
+      s.sawSpin = (s.sawSpin || 0) + stepDt * (s.sawPhase === 'hover' ? 28 : 18);
+      s.sawTimer -= stepDt;
+      if (s.sawPhase === 'out') {
+        s.vx *= Math.exp(-stepDt * 1.1);
+        s.vy *= Math.exp(-stepDt * 1.1);
+        if (s.sawTimer <= 0 || s.y > h - 68) {
+          s.sawPhase = 'hover';
+          s.sawTimer = 0.36;
+          s.vx *= 0.15;
+          s.vy *= 0.15;
+        }
+      } else if (s.sawPhase === 'hover') {
+        s.vx *= Math.exp(-stepDt * 8);
+        s.vy *= Math.exp(-stepDt * 8);
+        if (s.sawTimer <= 0) {
+          s.sawPhase = 'return';
+          const tx = boss && !boss.dead ? boss.x : w * 0.5;
+          const ty = boss && !boss.dead ? boss.y - 60 : -80;
+          const a = Math.atan2(tx - s.x, ty - s.y);
+          const spd = s.sawSpeed || 280;
+          s.vx = Math.sin(a) * spd;
+          s.vy = Math.cos(a) * spd;
+          s.color = '#ffbe78';
+        }
+      }
+    }
+
+    // Homing Boss Micro-Missiles (limited turn rate + smoke puffs!)
+    if (s.hostile && s.bossMissile) {
+      if ((s.homingLife || 0) > 0) {
+        s.homingLife -= stepDt;
+        const curA = Math.atan2(s.vx, s.vy);
+        const wantA = Math.atan2(player.x - s.x, player.y - s.y);
+        let diff = wantA - curA;
+        while (diff > Math.PI) diff -= TAU;
+        while (diff < -Math.PI) diff += TAU;
+        const maxTurn = (s.turnRate || 1.8) * stepDt;
+        const nextA = curA + clamp(diff, -maxTurn, maxTurn);
+        const spd = Math.hypot(s.vx, s.vy) || 190;
+        s.vx = Math.sin(nextA) * spd;
+        s.vy = Math.cos(nextA) * spd;
+      }
+      s.smokeTick = (s.smokeTick || 0) - stepDt;
+      if (s.smokeTick <= 0) {
+        s.smokeTick = 0.055;
+        smoke.push({
+          x: s.x,
+          y: s.y,
+          vx: between(-10, 10),
+          vy: between(-10, 10),
+          r: 2.8,
+          color: '#b5988a',
+          life: 0.24,
+          maxLife: 0.24,
+        });
+      }
+    }
+
     // Eclipse Collapsing Star-Ring bullets (fly out -> brief glowing hover -> surge toward player!)
     if (s.hostile && s.starPause !== undefined) {
       if (s.starPause > 0) {
@@ -5023,41 +5320,51 @@ function update(dt) {
     }
   }
 
-  // Cleanup arrays
-  enemies = enemies.filter((e) => !e.dead && e.y < h + e.r + 40 && e.x > -120 && e.x < w + 120);
-  shots = shots.filter((s) => !s.dead && s.y > -14 && s.y < h + 40 && s.x > -40 && s.x < w + 40);
-  pickups = pickups.filter((p) => !p.dead && p.y < h + 30);
+  // In-place array compaction (ZERO per-frame .filter() GC allocations!) + smart particle caps
+  compactInPlace(enemies, (e) => !e.dead && e.y < h + e.r + 40 && e.x > -120 && e.x < w + 120);
+  compactInPlace(shots, (s) => !s.dead && s.y > -14 && s.y < h + 40 && s.x > -40 && s.x < w + 40);
+  compactInPlace(pickups, (p) => !p.dead && p.y < h + 30);
 
-  for (const p of sparks) {
+  if (sparks.length > 140) sparks.splice(0, sparks.length - 140);
+  if (smoke.length > 70) smoke.splice(0, smoke.length - 70);
+  if (debris.length > 60) debris.splice(0, debris.length - 60);
+  if (impacts.length > 32) impacts.splice(0, impacts.length - 32);
+
+  const sparkDamp = Math.exp(-dt * 3.5);
+  for (let i = 0; i < sparks.length; i++) {
+    const p = sparks[i];
     p.x += p.vx * dt;
     p.y += p.vy * dt;
-    p.vx *= Math.exp(-dt * 3.5);
-    p.vy *= Math.exp(-dt * 3.5);
+    p.vx *= sparkDamp;
+    p.vy *= sparkDamp;
     p.life -= dt;
   }
-  for (const d of debris) {
+  const debrisDamp = Math.exp(-dt * 1.4);
+  for (let i = 0; i < debris.length; i++) {
+    const d = debris[i];
     d.x += d.vx * dt;
     d.y += d.vy * dt;
     d.angle += d.spin * dt;
-    d.vx *= Math.exp(-dt * 1.4);
-    d.vy *= Math.exp(-dt * 1.4);
+    d.vx *= debrisDamp;
+    d.vy *= debrisDamp;
     d.life -= dt;
   }
-  for (const puff of smoke) {
+  for (let i = 0; i < smoke.length; i++) {
+    const puff = smoke[i];
     puff.x += puff.vx * dt;
     puff.y += puff.vy * dt;
     puff.life -= dt;
   }
-  for (const ring of impacts) ring.life -= dt;
-  for (const sw of shockwaves) sw.life -= dt;
-  for (const pop of popups) pop.life -= dt;
+  for (let i = 0; i < impacts.length; i++) impacts[i].life -= dt;
+  for (let i = 0; i < shockwaves.length; i++) shockwaves[i].life -= dt;
+  for (let i = 0; i < popups.length; i++) popups[i].life -= dt;
 
-  sparks = sparks.filter((p) => p.life > 0);
-  debris = debris.filter((d) => d.life > 0);
-  smoke = smoke.filter((p) => p.life > 0);
-  impacts = impacts.filter((ring) => ring.life > 0);
-  shockwaves = shockwaves.filter((sw) => sw.life > 0);
-  popups = popups.filter((pop) => pop.life > 0);
+  compactInPlace(sparks, (p) => p.life > 0);
+  compactInPlace(debris, (d) => d.life > 0);
+  compactInPlace(smoke, (p) => p.life > 0);
+  compactInPlace(impacts, (ring) => ring.life > 0);
+  compactInPlace(shockwaves, (sw) => sw.life > 0);
+  compactInPlace(popups, (pop) => pop.life > 0);
 
   updateHud();
 }
@@ -5215,8 +5522,23 @@ function updateOverDrift(dt) {
 
 function tick(now) {
   if (document.hidden || (mode !== 'playing' && mode !== 'intro' && mode !== 'over')) return;
-  const dt = lastTime ? Math.min(0.04, (now - lastTime) / 1000) : 0;
+  const rawMs = lastTime ? now - lastTime : 16.6;
+  const dt = lastTime ? Math.min(0.04, rawMs / 1000) : 0;
   lastTime = now;
+  // Adaptive DPR protection: if a weaker laptop/phone sustains < 43 FPS during play, drop canvas DPR to 1.0 seamlessly!
+  if (mode === 'playing' && rawMs > 4 && rawMs < 120) {
+    emaFrameMs = emaFrameMs * 0.92 + rawMs * 0.08;
+    if (autoDprCap > 1 && emaFrameMs > 23) {
+      slowFrames++;
+      if (slowFrames >= 90) {
+        autoDprCap = 1;
+        slowFrames = 0;
+        resize(true);
+      }
+    } else if (slowFrames > 0) {
+      slowFrames--;
+    }
+  }
   if (mode === 'intro') {
     updateIntroFlight(dt);
   } else if (mode === 'over') {
@@ -5556,7 +5878,7 @@ document.addEventListener('visibilitychange', () => {
   if (mode === 'intro') startIntro();
 });
 window.addEventListener('pagehide', autoPause);
-new ResizeObserver(resize).observe(canvas);
+new ResizeObserver(() => resize(false)).observe(canvas);
 
 function startIntro() {
   cancelAnimationFrame(frame);

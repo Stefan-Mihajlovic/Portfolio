@@ -5,6 +5,7 @@ import { createEnemy } from './encounters.js';
 import { renderBoss } from './boss-art.js';
 
 const TAU = Math.PI * 2;
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
 const BOSS_PALETTES = [
   { highlight: '#e69076', armor: '#c86652', secondary: '#7a3946', trim: '#292236', light: '#ffd494', bullet: '#ff8a5c' },
@@ -457,28 +458,42 @@ export function createBoss(rank, w, runSeed = 1, overclock = false) {
     valkyrie: 'stalker',
   }[chassis.id] || moveStyles[Math.floor(rng() * moveStyles.length)];
   const volleyStyle = chassis.id;
-  // Every boss ALWAYS owns its bespoke signature special as primarySpecial!
-  const primarySpecial = chassis.signature;
+  // Every boss owns a full 3-move special arsenal (primary, secondary, and enrage)!
+  const primarySpecial = chassis.id === 'carrier' ? 'carpetBomb' : chassis.signature;
   const secondarySpecial = {
+    catamaran: 'orbitalSlicer',
+    citadel: 'novaRingLaser',
+    monolith: 'mirrorWall',
+    carrier: 'meteorStorm',
+    scythe: 'plasmaSawBoomerang',
+    leviathan: 'chainLightningWeb',
+    hive: 'missileSalvo',
+    eclipse: 'blackHoleVortex',
+    seraph: 'novaRingLaser',
+    kraken: 'meteorStorm',
+    bastion: 'teslaStorm',
+    valkyrie: 'plasmaSawBoomerang',
+  }[chassis.id] || specialPool[0];
+  const enrageSpecial = {
     catamaran: 'barrage',
-    citadel: 'ringburst',
+    citadel: 'mirrorWall',
     monolith: 'mirage',
-    carrier: 'carpetBomb',
-    scythe: 'dive',
-    leviathan: 'waveCurtain',
+    carrier: 'missileSalvo',
+    scythe: 'razorCross',
+    leviathan: 'blackHoleVortex',
     hive: 'honeycomb',
     eclipse: 'coronaBeam',
-    seraph: 'crossBeam',
-    kraken: 'clusterRain',
-    bastion: 'teslaStorm',
-    valkyrie: 'afterburnSweep',
-  }[chassis.id] || specialPool[0];
+    seraph: 'orbitalSlicer',
+    kraken: 'chainLightningWeb',
+    bastion: 'orbitalSlicer',
+    valkyrie: 'missileSalvo',
+  }[chassis.id] || 'orbitalSlicer';
 
   const palette = BOSS_PALETTES[palIdx];
   const maxPhases = chassis.phases;
-  // Balanced durability scaled cleanly across 2-, 3-, and 4-phase bosses
-  const phaseHpFactor = maxPhases === 2 ? 0.96 : maxPhases === 4 ? 1.18 : 1;
-  const maxHp = Math.round(3 * (42 + rank * 22) * phaseHpFactor * (overclock ? 1.2 : 1));
+  // Tougher, more substantial boss durability so players experience all phases & signature moves!
+  const phaseHpFactor = maxPhases === 2 ? 1.0 : maxPhases === 4 ? 1.24 : 1.08;
+  const maxHp = Math.round(3.55 * (48 + rank * 25) * phaseHpFactor * (overclock ? 1.22 : 1));
   const scale = 1 + Math.min(0.24, (rank - 1) * 0.04);
 
   const boss = {
@@ -492,6 +507,7 @@ export function createBoss(rank, w, runSeed = 1, overclock = false) {
     volleyStyle,
     primarySpecial,
     secondarySpecial,
+    enrageSpecial,
     name: CALLSIGNS[nameIdx],
     designation: chassis.label,
     scale,
@@ -531,14 +547,23 @@ export function createBoss(rank, w, runSeed = 1, overclock = false) {
     carpetLanes: null,
     razorCross: null,
     teslaWarn: null,
+    slicerGrid: null,
+    vortex: null,
+    meteorTargets: [],
+    meteorBursts: [],
+    mirrorWalls: null,
+    teslaNodes: [],
+    pulseRings: [],
+    phaseShock: 0,
     activeBeams: [],
     megaShake: 0,
     overheated: 0,
     ringQueue: 0,
     ringTimer: 0,
     age: 0,
-    fireIn: 1.75,
+    fireIn: 1.25,
     volley: 0,
+    specialCount: 0,
     aim: 0,
     flash: 0,
   };
@@ -737,11 +762,20 @@ export function advanceArmor(b) {
   b.carpetLanes = null;
   b.razorCross = null;
   b.teslaWarn = null;
+  b.slicerGrid = null;
+  b.vortex = null;
+  b.meteorTargets = [];
+  b.meteorBursts = [];
+  b.mirrorWalls = null;
+  b.teslaNodes = [];
+  b.pulseRings = [];
   b.activeBeams = [];
   b.overheated = 0;
   b.ringQueue = 0;
-  b.launchIn = 0.75;
-  b.fireIn = 0.85;
+  b.phaseShock = 0.65;
+  b.megaShake = Math.max(b.megaShake || 0, 9);
+  b.launchIn = 0.65;
+  b.fireIn = 0.52;
   return true;
 }
 
@@ -1044,6 +1078,192 @@ export function flyBoss(b, dt, w, h, player, shots, sound, enemies) {
     if (rc.t >= rc.warn + 0.42) b.razorCross = null;
   }
 
+  // Phase Transition Shockwave timer
+  if (b.phaseShock > 0) b.phaseShock = Math.max(0, b.phaseShock - dt);
+
+  // 1. Orbital Slicer Grid (Crosshair Horizontal + Vertical Laser Grid with clean safe squares!)
+  if (b.slicerGrid) {
+    const sg = b.slicerGrid;
+    sg.t += dt;
+    if (sg.t >= sg.warn && !sg.fired) {
+      sg.fired = true;
+      b.megaShake = Math.max(b.megaShake || 0, 7.5);
+      sound.effect('railLaser');
+      for (const hy of sg.hLines) {
+        b.activeBeams.push({
+          x1: -20,
+          y1: hy,
+          x2: w + 20,
+          y2: hy,
+          hw: 9.5,
+          kind: 'laser',
+          color: '#ff708c',
+          life: 0.44,
+          maxLife: 0.44,
+        });
+      }
+      for (const vx of sg.vLines) {
+        b.activeBeams.push({
+          x1: vx,
+          y1: -20,
+          x2: vx,
+          y2: h + 20,
+          hw: 9.5,
+          kind: 'laser',
+          color: '#7ef5ff',
+          life: 0.44,
+          maxLife: 0.44,
+        });
+      }
+    }
+    if (sg.t >= sg.warn + 0.46) b.slicerGrid = null;
+  }
+
+  // 2. Boss Black-Hole Vortex (pulls player gently + spins out plasma spiral arms!)
+  if (b.vortex) {
+    const vx = b.vortex;
+    vx.t += dt;
+    if (vx.t >= vx.warn) {
+      if (!vx.started) {
+        vx.started = true;
+        sound.effect('vortex');
+      }
+      vx.fireTick = (vx.fireTick || 0) - dt;
+      if (vx.fireTick <= 0) {
+        vx.fireTick = b.isFinalPhase ? 0.24 : 0.31;
+        const arms = b.isFinalPhase ? 4 : 3;
+        const spd = Math.min(225, 162 + b.rank * 6);
+        for (let i = 0; i < arms; i++) {
+          const a = vx.t * 2.9 + (i * TAU) / arms;
+          shots.push({
+            x: vx.x + Math.sin(a) * 18,
+            y: vx.y + Math.cos(a) * 18,
+            r: 4.4,
+            vx: Math.sin(a) * spd,
+            vy: Math.cos(a) * spd,
+            hostile: true,
+            color: i % 2 === 0 ? '#d88cff' : '#ff9866',
+          });
+        }
+      }
+    }
+    if (vx.t >= vx.warn + vx.dur) b.vortex = null;
+  }
+
+  // 3. Orbital Meteor Mortar Strikes (tracking red target reticles -> explosive ring + 6 shrapnel!)
+  if (b.meteorTargets && b.meteorTargets.length > 0) {
+    for (const mt of b.meteorTargets) {
+      mt.t += dt;
+      if (mt.t >= mt.warn && !mt.exploded) {
+        mt.exploded = true;
+        b.megaShake = Math.max(b.megaShake || 0, 6.5);
+        sound.effect('mortarImpact');
+        b.meteorBursts.push({ x: mt.x, y: mt.y, r: mt.r, life: 0.38, maxLife: 0.38 });
+        const frags = b.isFinalPhase ? 8 : 6;
+        const fSpd = Math.min(220, 155 + b.rank * 5);
+        for (let i = 0; i < frags; i++) {
+          const a = (i / frags) * TAU + mt.x * 0.01;
+          shots.push({
+            x: mt.x,
+            y: mt.y,
+            r: 4.1,
+            vx: Math.sin(a) * fSpd,
+            vy: Math.cos(a) * fSpd,
+            hostile: true,
+            color: '#ff9654',
+          });
+        }
+      }
+    }
+    b.meteorTargets = b.meteorTargets.filter((mt) => !mt.exploded);
+  }
+  if (b.meteorBursts && b.meteorBursts.length > 0) {
+    for (const mb of b.meteorBursts) mb.life -= dt;
+    b.meteorBursts = b.meteorBursts.filter((mb) => mb.life > 0);
+  }
+
+  // 4. Mirror Laser Guillotine Walls (closing vertical plasma walls from screen edges!)
+  if (b.mirrorWalls) {
+    const mw = b.mirrorWalls;
+    mw.t += dt;
+    if (mw.t >= mw.warn) {
+      if (!mw.active) {
+        mw.active = true;
+        sound.effect('beam');
+      }
+      const prog = Math.min(1, (mw.t - mw.warn) / (mw.dur * 0.65));
+      const maxInset = Math.max(48, (w - mw.targetGap) * 0.5);
+      mw.leftX = 12 + maxInset * prog;
+      mw.rightX = w - 12 - maxInset * prog;
+      // Fire occasional center rail needle so player has to dodge inside the narrowing corridor!
+      mw.lanceTick = (mw.lanceTick || 0.45) - dt;
+      if (mw.lanceTick <= 0) {
+        mw.lanceTick = b.isFinalPhase ? 0.62 : 0.78;
+        const a = Math.atan2(player.x - b.x, Math.max(70, player.y - b.y));
+        const reach = Math.hypot(w, h);
+        b.activeBeams.push({
+          x1: b.x,
+          y1: b.y + 22,
+          x2: b.x + Math.sin(a) * reach,
+          y2: b.y + 22 + Math.cos(a) * reach,
+          hw: 6.5,
+          kind: 'laser',
+          color: '#d4a6ff',
+          life: 0.26,
+          maxLife: 0.26,
+        });
+        sound.effect('railLaser');
+      }
+    }
+    if (mw.t >= mw.warn + mw.dur) b.mirrorWalls = null;
+  }
+
+  // 5. Chain Lightning Web Nodes (floating Tesla orbs linked by live crackling electric arcs!)
+  if (b.teslaNodes && b.teslaNodes.length > 0) {
+    for (const nd of b.teslaNodes) {
+      nd.t += dt;
+      nd.x += nd.vx * dt;
+      nd.y += nd.vy * dt;
+      if (nd.x < 46 || nd.x > w - 46) nd.vx = -nd.vx;
+    }
+    const head = b.teslaNodes[0];
+    if (head && head.t >= head.warn) {
+      head.zapTick = (head.zapTick || 0) - dt;
+      if (head.zapTick <= 0) {
+        head.zapTick = 0.22;
+        if (!head.zappedOnce) {
+          head.zappedOnce = true;
+          sound.effect('zap');
+        }
+        for (let i = 0; i < b.teslaNodes.length; i++) {
+          const n1 = b.teslaNodes[i];
+          const n2 = b.teslaNodes[(i + 1) % b.teslaNodes.length];
+          b.activeBeams.push({
+            x1: n1.x,
+            y1: n1.y,
+            x2: n2.x,
+            y2: n2.y,
+            hw: 6.5,
+            kind: 'zap',
+            color: '#8cf5ff',
+            life: 0.23,
+            maxLife: 0.23,
+          });
+        }
+      }
+    }
+    b.teslaNodes = b.teslaNodes.filter((nd) => nd.t < nd.warn + nd.dur && nd.y < h + 40);
+  }
+
+  // 6. Nova Expanding Pulse Shock-Rings (expanding luminous ring with a clear passable gap!)
+  if (b.pulseRings && b.pulseRings.length > 0) {
+    for (const pr of b.pulseRings) {
+      pr.r += pr.speed * dt;
+      pr.life -= dt;
+    }
+    b.pulseRings = b.pulseRings.filter((pr) => pr.life > 0 && pr.r < pr.maxR);
+  }
+
   if (b.ringQueue > 0) {
     b.ringTimer -= dt;
     if (b.ringTimer <= 0) {
@@ -1246,24 +1466,196 @@ export function flyBoss(b, dt, w, h, player, shots, sound, enemies) {
     b.launchIn -= dt;
     const activeMines = enemies.filter((m) => m.kind === 'mine' && !m.dead).length;
     if (b.launchIn <= 0 && activeMines <= 1) {
-      b.launchIn = launchWing(b, enemies, w, h) ? Math.max(6.2, 8.8 - pressure * 0.7) : 0.9;
+      b.launchIn = launchWing(b, enemies, w, h) ? Math.max(5.5, 8.2 - pressure * 0.7) : 0.9;
     }
   }
   const activeMines = enemies.filter((m) => m.kind === 'mine' && !m.dead).length;
 
-  b.x += (goalX - b.x) * (1 - Math.exp(-dt * 1.9));
-  b.y += (goalY - b.y) * (1 - Math.exp(-dt * 1.8));
+  b.x += (goalX - b.x) * (1 - Math.exp(-dt * 2.1));
+  b.y += (goalY - b.y) * (1 - Math.exp(-dt * 1.9));
   syncBossParts(b);
 
   b.fireIn -= dt;
-  if (b.fireIn > 0.5) b.aim = Math.atan2(player.x - b.x, Math.max(45, player.y - b.y));
+  if (b.fireIn > 0.42) b.aim = Math.atan2(player.x - b.x, Math.max(45, player.y - b.y));
   if (b.fireIn > 0) return;
 
-  const specialCycle = b.isFinalPhase ? 2 : 3;
+  // Dynamic 3-move special rotation: specials trigger every 2nd volley so every boss feels intense & distinctive!
+  const specialCycle = 2;
   if ((b.volley + 1) % specialCycle === 0) {
     b.volley++;
-    const useSecondary = b.secondarySpecial && b.phase >= 2 && b.volley % 2 === 0;
-    const spec = useSecondary ? b.secondarySpecial : b.primarySpecial;
+    b.specialCount = (b.specialCount || 0) + 1;
+    let spec = b.primarySpecial;
+    if (b.isFinalPhase && b.enrageSpecial && b.specialCount % 3 === 0) {
+      spec = b.enrageSpecial;
+    } else if (b.secondarySpecial && (b.phase >= 2 ? b.specialCount % 2 === 0 : b.specialCount % 3 === 0)) {
+      spec = b.secondarySpecial;
+    }
+
+    if (spec === 'orbitalSlicer') {
+      // Crosshair Laser Grid: 2 horizontal + 2 vertical lasers leaving clean safe squares!
+      const hCount = b.isFinalPhase ? 3 : 2;
+      const vCount = b.isFinalPhase ? 3 : 2;
+      const hLines = [];
+      const vLines = [];
+      for (let i = 0; i < hCount; i++) {
+        hLines.push(clamp(h * (0.34 + (i + 0.5) * (0.56 / hCount)) + (Math.random() - 0.5) * 44, h * 0.3, h * 0.88));
+      }
+      for (let i = 0; i < vCount; i++) {
+        vLines.push(clamp(w * (0.16 + (i + 0.5) * (0.68 / vCount)) + (Math.random() - 0.5) * 52, w * 0.14, w * 0.86));
+      }
+      b.slicerGrid = { t: 0, warn: b.isFinalPhase ? 0.88 : 1.0, fired: false, hLines, vLines };
+      sound.effect('warning');
+      b.fireIn = 1.75;
+      return;
+    }
+    if (spec === 'blackHoleVortex') {
+      // Gravitational Singularity dropped into mid-arena: pulls player + spirals plasma!
+      b.vortex = {
+        x: clamp(player.x * 0.45 + w * 0.275, w * 0.24, w * 0.76),
+        y: clamp(h * 0.48, 220, h * 0.58),
+        r: b.isFinalPhase ? 46 : 40,
+        t: 0,
+        warn: 0.82,
+        dur: b.isFinalPhase ? 2.8 : 2.3,
+        started: false,
+        fireTick: 0.15,
+      };
+      sound.effect('warning');
+      b.fireIn = 2.15;
+      return;
+    }
+    if (spec === 'plasmaSawBoomerang') {
+      // Returning Giant Spinning Plasma Chakrams: fly out, hover with sparks, boomerang back!
+      const count = b.isFinalPhase ? 4 : 3;
+      const spd = Math.min(320, 245 + b.rank * 8);
+      for (let i = 0; i < count; i++) {
+        const off = (i - (count - 1) / 2) * 0.36;
+        const a = b.aim * 0.55 + off;
+        shots.push({
+          x: b.x + Math.sin(off) * 30,
+          y: b.y + 20,
+          r: 12,
+          vx: Math.sin(a) * spd,
+          vy: Math.cos(a) * spd,
+          hostile: true,
+          sawBoomerang: true,
+          sawPhase: 'out',
+          sawTimer: 0.88,
+          sawSpeed: spd * 1.15,
+          sawSpin: i * 1.1,
+          color: '#ff6e9c',
+        });
+      }
+      sound.effect('sawLaunch');
+      b.fireIn = 1.48;
+      return;
+    }
+    if (spec === 'meteorStorm') {
+      // Tracking Orbital Mortar Strikes: pulsing target reticles -> explosive blast + shrapnel!
+      const count = b.isFinalPhase ? 6 : 4;
+      b.meteorTargets = [];
+      // First reticle tracks player's current position directly
+      b.meteorTargets.push({ x: clamp(player.x, 56, w - 56), y: clamp(player.y, h * 0.36, h - 60), r: 38, t: 0, warn: 0.96, exploded: false });
+      for (let i = 1; i < count; i++) {
+        b.meteorTargets.push({
+          x: clamp(w * (0.14 + Math.random() * 0.72), 56, w - 56),
+          y: clamp(h * (0.36 + Math.random() * 0.52), h * 0.34, h - 64),
+          r: 36,
+          t: -i * 0.14,
+          warn: 0.96,
+          exploded: false,
+        });
+      }
+      sound.effect('warning');
+      b.fireIn = 1.85;
+      return;
+    }
+    if (spec === 'mirrorWall') {
+      // Pinching Vertical Laser Guillotine Walls from both edges + central rail pressure!
+      b.mirrorWalls = {
+        t: 0,
+        warn: 0.88,
+        dur: b.isFinalPhase ? 2.6 : 2.2,
+        active: false,
+        leftX: 12,
+        rightX: w - 12,
+        targetGap: Math.max(195, Math.min(280, w * 0.32)),
+        lanceTick: 0.45,
+      };
+      sound.effect('warning');
+      b.fireIn = 2.4;
+      return;
+    }
+    if (spec === 'chainLightningWeb') {
+      // Floating Tesla Nodes linked by crackling live electric arcs drifting down the arena!
+      const count = b.isFinalPhase ? 4 : 3;
+      const spread = Math.min(w * 0.52, 320);
+      b.teslaNodes = [];
+      for (let i = 0; i < count; i++) {
+        const frac = (i / Math.max(1, count - 1)) - 0.5;
+        b.teslaNodes.push({
+          x: clamp(b.x + frac * spread, 64, w - 64),
+          y: b.y + 52 + (i % 2) * 44,
+          vx: (i % 2 === 0 ? 1 : -1) * (42 + b.rank * 3),
+          vy: 56 + b.rank * 3,
+          t: 0,
+          warn: 0.82,
+          dur: 2.55,
+          zapTick: 0,
+          zappedOnce: false,
+        });
+      }
+      sound.effect('sniperLock');
+      b.fireIn = 2.15;
+      return;
+    }
+    if (spec === 'missileSalvo') {
+      // Homing Micro-Swarm Missiles with smoke trails (limited turn rate — out-maneuver or Dash!)
+      const count = b.isFinalPhase ? 8 : 6;
+      const spd = Math.min(245, 178 + b.rank * 6);
+      for (let i = 0; i < count; i++) {
+        const side = i % 2 === 0 ? -1 : 1;
+        const idx = Math.floor(i / 2);
+        const launchA = side * (0.55 + idx * 0.28);
+        shots.push({
+          x: b.x + side * (22 + idx * 10),
+          y: b.y + 12,
+          r: 5.5,
+          vx: Math.sin(launchA) * spd,
+          vy: Math.cos(launchA) * spd,
+          hostile: true,
+          bossMissile: true,
+          homingLife: 1.55,
+          turnRate: b.isFinalPhase ? 2.15 : 1.78,
+          smokeTick: 0,
+          color: '#ff8a5c',
+        });
+      }
+      sound.effect('missile');
+      b.fireIn = 1.55;
+      return;
+    }
+    if (spec === 'novaRingLaser') {
+      // Expanding Energy Shock-Rings with a clear passable safe gap (or Phase-Dash through!)
+      const rings = b.isFinalPhase ? 3 : 2;
+      for (let i = 0; i < rings; i++) {
+        const gapAngle = Math.atan2(player.x - b.x, Math.max(40, player.y - b.y)) + (i % 2 === 0 ? 0.45 : -0.45);
+        b.pulseRings.push({
+          x: b.x,
+          y: b.y,
+          r: 22 - i * 48,
+          maxR: Math.hypot(w, h) * 0.92,
+          speed: 255 + b.rank * 8,
+          gapAngle,
+          gapWidth: b.isFinalPhase ? 0.92 : 1.08,
+          color: i % 2 === 0 ? '#7ef5ff' : '#ffbe78',
+          life: 3.4,
+        });
+      }
+      sound.effect('pulseRing');
+      b.fireIn = 1.75;
+      return;
+    }
 
     if (spec === 'fortressWall') {
       // Bastion Signature: Twin armored plasma flank curtains with a clean shifting safe gap + center siege mortar!
@@ -1742,48 +2134,54 @@ export function flyBoss(b, dt, w, h, player, shots, sound, enemies) {
     fire(b.x, b.y + 20, b.aim, velocity * 1.1, '#ffb06b');
   }
 
-  // Subsystems take turns firing (staggered by volley index) so patterns stay clean & readable!
+  // Subsystems fire dynamically (1 subsystem in Phase 1, up to 2 simultaneous subsystems in Phase 2+!)
   if (liveParts.length > 0) {
-    const activeSub = liveParts[b.volley % liveParts.length];
-    const pAim = Math.atan2(player.x - activeSub.x, Math.max(60, player.y - activeSub.y));
-    if (activeSub.role === 'turret') fire(activeSub.x, activeSub.y + 12, pAim, velocity * 1.02);
-    else if (activeSub.role === 'pylon') fire(activeSub.x, activeSub.y + 10, pAim, velocity * 0.88, '#ffd287');
-    else if (activeSub.role === 'prism') fire(activeSub.x, activeSub.y, pAim, velocity * 1.0, b.palette.light);
-    else if (activeSub.role === 'tesla' && !(activeSub.zapLock > 0)) {
-      activeSub.zapAngles = [pAim - 0.26, pAim, pAim + 0.26];
-      activeSub.zapLock = 0.52;
-      sound.effect('sniperLock');
-    } else if (activeSub.role === 'mortar') {
-      const vx = Math.sin(pAim * 0.65) * 145;
-      const vy = Math.cos(pAim * 0.65) * 145;
-      shots.push({
-        x: activeSub.x,
-        y: activeSub.y + 12,
-        r: 6.8,
-        vx,
-        vy,
-        hostile: true,
-        cluster: true,
-        clusterFuse: 1.25,
-        clusterMaxFuse: 1.25,
-        clusterAngle: Math.atan2(vx, vy),
-        clusterCount: b.isFinalPhase ? 7 : 5,
-        color: '#ffb05c',
-      });
-      sound.effect('cluster');
-    } else if (activeSub.role === 'lance' && !(activeSub.aimLock > 0)) {
-      activeSub.aimAngle = Math.max(-0.9, Math.min(0.9, pAim));
-      activeSub.aimLock = 0.55;
-      sound.effect('sniperLock');
-    } else if (activeSub.role === 'bay' && activeMines < 3 && b.volley % 2 === 0) {
-      enemies.push(createEnemy('mine', activeSub.x, activeSub.y + 14, b.rank, { threat: 1.1, fuse: 4.0 }));
+    const subBudget = b.phase >= 2 ? Math.min(2, liveParts.length) : 1;
+    for (let si = 0; si < subBudget; si++) {
+      const activeSub = liveParts[(b.volley + si) % liveParts.length];
+      if (!activeSub || activeSub.role === 'flak') continue;
+      const pAim = Math.atan2(player.x - activeSub.x, Math.max(60, player.y - activeSub.y));
+      if (activeSub.role === 'turret') fire(activeSub.x, activeSub.y + 12, pAim, velocity * 1.08);
+      else if (activeSub.role === 'pylon') fire(activeSub.x, activeSub.y + 10, pAim, velocity * 0.94, '#ffd287');
+      else if (activeSub.role === 'prism') {
+        fire(activeSub.x, activeSub.y, pAim - 0.12, velocity * 1.02, b.palette.light);
+        fire(activeSub.x, activeSub.y, pAim + 0.12, velocity * 1.02, b.palette.light);
+      } else if (activeSub.role === 'tesla' && !(activeSub.zapLock > 0)) {
+        activeSub.zapAngles = [pAim - 0.26, pAim, pAim + 0.26];
+        activeSub.zapLock = 0.48;
+        sound.effect('sniperLock');
+      } else if (activeSub.role === 'mortar') {
+        const vx = Math.sin(pAim * 0.65) * 158;
+        const vy = Math.cos(pAim * 0.65) * 158;
+        shots.push({
+          x: activeSub.x,
+          y: activeSub.y + 12,
+          r: 6.8,
+          vx,
+          vy,
+          hostile: true,
+          cluster: true,
+          clusterFuse: 1.15,
+          clusterMaxFuse: 1.15,
+          clusterAngle: Math.atan2(vx, vy),
+          clusterCount: b.isFinalPhase ? 8 : 6,
+          color: '#ffb05c',
+        });
+        sound.effect('cluster');
+      } else if (activeSub.role === 'lance' && !(activeSub.aimLock > 0)) {
+        activeSub.aimAngle = Math.max(-0.9, Math.min(0.9, pAim));
+        activeSub.aimLock = 0.5;
+        sound.effect('sniperLock');
+      } else if (activeSub.role === 'bay' && activeMines < 3 && b.volley % 2 === 0) {
+        enemies.push(createEnemy('mine', activeSub.x, activeSub.y + 14, b.rank, { threat: 1.1, fuse: 3.6 }));
+      }
     }
   }
 
   b.volley++;
-  const baseInterval = Math.max(0.96, 1.46 - Math.min(0.38, b.rank * 0.04));
-  const finalRate = b.isFinalPhase ? (b.maxPhases === 2 ? 0.76 : 0.84) : 1;
-  b.fireIn = (0.5 + (baseInterval - 0.35) / (1 + pressure * 0.12)) * finalRate;
+  const baseInterval = Math.max(0.82, 1.24 - Math.min(0.36, b.rank * 0.04));
+  const finalRate = b.isFinalPhase ? (b.maxPhases === 2 ? 0.74 : 0.8) : 1;
+  b.fireIn = (0.42 + (baseInterval - 0.3) / (1 + pressure * 0.14)) * finalRate;
   sound.effect('volley');
 }
 
