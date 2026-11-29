@@ -1219,6 +1219,30 @@ export function createFlightAudio() {
         sfxVoice(t, 0.5, 'sawtooth', 260, 180, 0.18, 0.02, 2600, 0, 0.35);
         sfxVoice(t, 0.48, 'noise', 0, 0, 0.14, 0.02, 3400);
         break;
+      case 'megaLaser':
+        // Seismic orbital Mega-Laser detonation: massive sub-bass drop + roaring plasma beam + harmonic overtones!
+        duckMusic(0.85, 0.24);
+        sfxVoice(t, 0.92, 'sine', 155, 30, 0.78, 0.004, 900, 0, 0.3);
+        sfxVoice(t, 0.88, 'sawtooth', 110, 58, 0.42, 0.008, 3200, -0.22, 0.45);
+        sfxVoice(t, 0.88, 'sawtooth', 165, 86, 0.36, 0.008, 3600, 0.22, 0.45);
+        sfxVoice(t, 0.85, 'plasma', 680, 120, 0.38, 0.006, 4800, 0, 0.5);
+        sfxVoice(t, 0.82, 'noise', 0, 0, 0.46, 0.01, 2800, 0, 0.42);
+        break;
+      case 'railLaser':
+        // Crisp piercing sniper / railgun laser snap + hot plasma tail
+        sfxVoice(t, 0.26, 'plasma', 1650, 260, 0.26, 0.002, 5600, 0, 0.32);
+        sfxVoice(t, 0.24, 'sawtooth', 420, 110, 0.18, 0.002, 3800, 0, 0.28);
+        sfxVoice(t, 0.18, 'noise', 0, 0, 0.2, 0.002, 4600);
+        break;
+      case 'zap':
+        // Crackling high-voltage electric arc discharge!
+        for (let i = 0; i < 3; i++) {
+          const off = i * 0.042;
+          sfxVoice(t + off, 0.09, 'sawtooth', 1240 + i * 310, 220, 0.17, 0.001, 5800, (i - 1) * 0.3, 0.22);
+          sfxVoice(t + off, 0.075, 'noise', 0, 0, 0.22, 0.001, 5200, (1 - i) * 0.25, 0.18);
+        }
+        sfxVoice(t, 0.22, 'square', 195, 78, 0.16, 0.002, 2400, 0, 0.2);
+        break;
       case 'raider':
       case 'volley': {
         const heavy = name === 'volley';

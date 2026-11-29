@@ -530,6 +530,9 @@ export function createBoss(rank, w, runSeed = 1, overclock = false) {
     mirages: [],
     carpetLanes: null,
     razorCross: null,
+    teslaWarn: null,
+    activeBeams: [],
+    megaShake: 0,
     overheated: 0,
     ringQueue: 0,
     ringTimer: 0,
@@ -733,6 +736,8 @@ export function advanceArmor(b) {
   b.mirages = [];
   b.carpetLanes = null;
   b.razorCross = null;
+  b.teslaWarn = null;
+  b.activeBeams = [];
   b.overheated = 0;
   b.ringQueue = 0;
   b.launchIn = 0.75;
@@ -751,6 +756,10 @@ export function hasActivePylons(b) {
 export function flyBoss(b, dt, w, h, player, shots, sound, enemies) {
   b.age += dt;
   b.flash = Math.max(0, b.flash - dt);
+  if (b.activeBeams && b.activeBeams.length > 0) {
+    for (const bm of b.activeBeams) bm.life -= dt;
+    b.activeBeams = b.activeBeams.filter((bm) => bm.life > 0);
+  }
   for (const p of b.parts) p.flash = Math.max(0, p.flash - dt);
 
   if (b.dying > 0) {
@@ -793,17 +802,41 @@ export function flyBoss(b, dt, w, h, player, shots, sound, enemies) {
       }
       p.aimLock -= dt;
       if (p.aimLock <= 0) {
-        const spd = Math.min(440, 355 + b.rank * 12);
-        shots.push({
-          x: p.x,
-          y: p.y + 10,
-          r: 4.5,
-          vx: Math.sin(p.aimAngle) * spd,
-          vy: Math.cos(p.aimAngle) * spd,
-          hostile: true,
+        const a = p.aimAngle || 0;
+        const reach = Math.hypot(w, h) + 120;
+        b.activeBeams.push({
+          x1: p.x + Math.sin(a) * 14,
+          y1: p.y + Math.cos(a) * 14,
+          x2: p.x + Math.sin(a) * reach,
+          y2: p.y + Math.cos(a) * reach,
+          hw: 6.5,
+          kind: 'laser',
           color: '#ff4f64',
+          life: 0.26,
+          maxLife: 0.26,
         });
-        sound.effect('dash');
+        sound.effect('railLaser');
+      }
+    }
+    if (p.role === 'tesla' && p.zapLock > 0) {
+      p.zapLock -= dt;
+      if (p.zapLock <= 0 && p.zapAngles) {
+        const reach = 520;
+        for (const a of p.zapAngles) {
+          b.activeBeams.push({
+            x1: p.x,
+            y1: p.y + 8,
+            x2: p.x + Math.sin(a) * reach,
+            y2: p.y + 8 + Math.cos(a) * reach,
+            hw: 6,
+            kind: 'zap',
+            color: '#8cf5ff',
+            life: 0.3,
+            maxLife: 0.3,
+          });
+        }
+        p.zapAngles = null;
+        sound.effect('zap');
       }
     }
   }
@@ -845,85 +878,109 @@ export function flyBoss(b, dt, w, h, player, shots, sound, enemies) {
     return;
   }
 
-  // Monolith Holographic Mirage Clones (telegraph converging sniper rails, then fire & dissolve!)
+  // Monolith Holographic Mirage Clones (telegraph converging violet prism lasers, then fire REAL beams!)
   if (b.mirages && b.mirages.length > 0) {
     for (const m of b.mirages) {
       m.t += dt;
+      if (!m.fired && m.t < 0.65) {
+        m.aim = Math.atan2(player.x - m.x, Math.max(60, player.y - m.y));
+      }
       if (!m.fired && m.t >= 0.95) {
         m.fired = true;
-        const aim = Math.atan2(player.x - m.x, Math.max(60, player.y - m.y));
-        const spd = Math.min(390, 315 + b.rank * 10);
-        for (const off of [-0.14, 0, 0.14]) {
-          shots.push({
-            x: m.x,
-            y: m.y + 14,
-            r: 4.3,
-            vx: Math.sin(aim + off) * spd,
-            vy: Math.cos(aim + off) * spd,
-            hostile: true,
-            color: '#d8b4ff',
-          });
-        }
-        sound.effect('dash');
+        const a = m.aim ?? 0;
+        const reach = Math.hypot(w, h) + 120;
+        b.activeBeams.push({
+          x1: m.x,
+          y1: m.y + 16,
+          x2: m.x + Math.sin(a) * reach,
+          y2: m.y + 16 + Math.cos(a) * reach,
+          hw: 7.5,
+          kind: 'laser',
+          color: '#d4a6ff',
+          life: 0.32,
+          maxLife: 0.32,
+        });
+        sound.effect('railLaser');
       }
     }
     b.mirages = b.mirages.filter((m) => m.t < 1.35);
   }
 
-  // Carrier Carpet-Bomb Vertical Lanes (telegraphs columns with wide safe lanes, then drops rolling ordnance!)
+  // Carrier Orbital MEGA-LASER Columns (telegraphs blazing orange lanes with 2 wide safe corridors, then fires MASSIVE MEGA-LASERS!)
   if (b.carpetLanes) {
     const cl = b.carpetLanes;
     cl.t += dt;
     if (cl.t >= cl.warn && !cl.dropped) {
       cl.dropped = true;
-      sound.effect('cluster');
+      cl.activeDur = 0.82;
+      b.megaShake = 13;
+      sound.effect('megaLaser');
+      const colW = w / cl.cols;
+      const beamHalfW = Math.max(16, colW * 0.42);
       for (let i = 0; i < cl.cols; i++) {
         if (cl.safeCols.includes(i)) continue;
-        const lx = ((i + 0.5) / cl.cols) * w;
-        for (let row = 0; row < 3; row++) {
-          shots.push({
-            x: lx + (row % 2 ? -8 : 8),
-            y: b.y + 18 - row * 28,
-            r: 5.2,
-            vx: 0,
-            vy: 235 + row * 18,
-            hostile: true,
-            color: '#ffaa54',
-          });
-        }
+        const lx = (i + 0.5) * colW;
+        b.activeBeams.push({
+          x1: lx,
+          y1: 0,
+          x2: lx,
+          y2: h + 40,
+          hw: beamHalfW,
+          kind: 'mega',
+          color: '#ff9638',
+          life: cl.activeDur,
+          maxLife: cl.activeDur,
+        });
       }
     }
-    if (cl.t >= cl.warn + 0.45) b.carpetLanes = null;
+    if (cl.t >= cl.warn + (cl.activeDur || 0.82)) b.carpetLanes = null;
   }
 
-  // Valkyrie Razor-Cross converging diagonal sniper corridors!
+  // Bastion Tesla Storm crackling lightning lattice telegraph -> real forked lightning zap!
+  if (b.teslaWarn) {
+    const tw = b.teslaWarn;
+    tw.t += dt;
+    if (tw.t >= tw.warn) {
+      b.teslaWarn = null;
+      for (const seg of tw.lines) {
+        b.activeBeams.push({
+          x1: seg.x1,
+          y1: seg.y1,
+          x2: seg.x2,
+          y2: seg.y2,
+          hw: 6.5,
+          kind: 'zap',
+          color: '#8cf5ff',
+          life: 0.34,
+          maxLife: 0.34,
+        });
+      }
+      sound.effect('zap');
+    }
+  }
+
+  // Valkyrie Razor-Cross converging diagonal PLASMA LASER BEAMS (replaces plain dots!)
   if (b.razorCross) {
     const rc = b.razorCross;
     rc.t += dt;
     if (rc.t >= rc.warn && !rc.fired) {
       rc.fired = true;
-      sound.effect('dash');
-      const spd = Math.min(420, 335 + b.rank * 10);
+      sound.effect('railLaser');
       for (const line of rc.lines) {
-        const dx = line.x2 - line.x1;
-        const dy = line.y2 - line.y1;
-        const len = Math.hypot(dx, dy) || 1;
-        const nx = dx / len;
-        const ny = dy / len;
-        for (let k = 0; k < 4; k++) {
-          shots.push({
-            x: line.x1 + nx * (k * 26),
-            y: line.y1 + ny * (k * 26),
-            r: 4.6,
-            vx: nx * spd,
-            vy: ny * spd,
-            hostile: true,
-            color: '#9bf3f7',
-          });
-        }
+        b.activeBeams.push({
+          x1: line.x1,
+          y1: line.y1,
+          x2: line.x2,
+          y2: line.y2,
+          hw: 8.5,
+          kind: 'laser',
+          color: '#7ef5ff',
+          life: 0.38,
+          maxLife: 0.38,
+        });
       }
     }
-    if (rc.t >= rc.warn + 0.34) b.razorCross = null;
+    if (rc.t >= rc.warn + 0.42) b.razorCross = null;
   }
 
   if (b.ringQueue > 0) {
@@ -1183,41 +1240,37 @@ export function flyBoss(b, dt, w, h, player, shots, sound, enemies) {
       return;
     }
     if (spec === 'teslaStorm') {
-      // Bastion Phase 2+: Synchronized high-voltage forked arc-bolt lattice from flanks & core!
-      const spd = Math.min(265, 198 + b.rank * 7);
+      // Bastion Phase 2+: Telegraphed high-voltage forked lightning storm from flanks & core!
       const origins = [-44, 0, 44];
+      const lines = [];
+      const reach = Math.hypot(w, h) * 0.72;
       for (const ox of origins) {
-        const aim = Math.atan2(player.x - (b.x + ox), Math.max(70, player.y - (b.y + 20)));
-        for (const off of [-0.22, 0, 0.22]) {
-          shots.push({
-            x: b.x + ox,
-            y: b.y + 22,
-            r: 4.3,
-            vx: Math.sin(aim + off) * spd,
-            vy: Math.cos(aim + off) * spd,
-            hostile: true,
-            color: '#8cf5ff',
-          });
+        const sx = b.x + ox;
+        const sy = b.y + 22;
+        const aim = Math.atan2(player.x - sx, Math.max(70, player.y - sy));
+        for (const off of [-0.26, 0.26]) {
+          lines.push({ x1: sx, y1: sy, x2: sx + Math.sin(aim + off) * reach, y2: sy + Math.cos(aim + off) * reach });
         }
       }
-      sound.effect('dash');
-      b.fireIn = 1.5;
+      b.teslaWarn = { t: 0, warn: 0.62, lines };
+      sound.effect('sniperLock');
+      b.fireIn = 1.65;
       return;
     }
     if (spec === 'razorCross') {
-      // Valkyrie Signature: Locks 2 (or 3 in final phase) converging diagonal razor corridors onto player!
+      // Valkyrie Signature: Locks 2 (or 3 in final phase) converging diagonal razor laser beams onto player!
       const px = Math.max(40, Math.min(w - 40, player.x));
       const py = Math.max(b.y + 120, Math.min(h - 40, player.y));
-      const origins = b.isFinalPhase ? [-50, 0, 50] : [-46, 46];
+      const origins = b.isFinalPhase ? [-52, 0, 52] : [-48, 48];
       const lines = origins.map((ox) => {
         const sx = b.x + ox;
         const sy = b.y + 18;
         const ang = Math.atan2(px - sx, Math.max(60, py - sy));
-        return { x1: sx, y1: sy, x2: sx + Math.sin(ang) * 1100, y2: sy + Math.cos(ang) * 1100 };
+        return { x1: sx, y1: sy, x2: sx + Math.sin(ang) * 1200, y2: sy + Math.cos(ang) * 1200 };
       });
-      b.razorCross = { t: 0, warn: b.isFinalPhase ? 0.72 : 0.88, fired: false, lines };
+      b.razorCross = { t: 0, warn: b.isFinalPhase ? 0.72 : 0.88, fired: false, lines, focusX: px, focusY: py };
       sound.effect('sniperLock');
-      b.fireIn = 1.65;
+      b.fireIn = 1.75;
       return;
     }
     if (spec === 'afterburnSweep') {
@@ -1256,13 +1309,13 @@ export function flyBoss(b, dt, w, h, player, shots, sound, enemies) {
       return;
     }
     if (spec === 'carpetBomb') {
-      // Carrier Phase 3: Vertical Carpet-Bombing Lanes with 2 wide safe corridors!
+      // Carrier Phase 3: Orbital MEGA-LASER Columns with 2 wide safe corridors!
       const cols = w < 520 ? 5 : 7;
       const safe1 = Math.floor(Math.random() * cols);
       const safe2 = (safe1 + Math.max(2, Math.floor(cols / 2))) % cols;
-      b.carpetLanes = { t: 0, warn: 1.05, dropped: false, cols, safeCols: [safe1, safe2] };
+      b.carpetLanes = { t: 0, warn: 1.15, activeDur: 0.82, dropped: false, cols, safeCols: [safe1, safe2] };
       sound.effect('warning');
-      b.fireIn = 1.85;
+      b.fireIn = 2.35;
       return;
     }
     if (spec === 'coronaBeam') {
@@ -1635,9 +1688,10 @@ export function flyBoss(b, dt, w, h, player, shots, sound, enemies) {
     if (activeSub.role === 'turret') fire(activeSub.x, activeSub.y + 12, pAim, velocity * 1.02);
     else if (activeSub.role === 'pylon') fire(activeSub.x, activeSub.y + 10, pAim, velocity * 0.88, '#ffd287');
     else if (activeSub.role === 'prism') fire(activeSub.x, activeSub.y, pAim, velocity * 1.0, b.palette.light);
-    else if (activeSub.role === 'tesla') {
-      for (const off of [-0.22, 0, 0.22]) fire(activeSub.x, activeSub.y + 8, pAim + off, velocity * 1.08, '#8cf5ff');
-      sound.effect('dash');
+    else if (activeSub.role === 'tesla' && !(activeSub.zapLock > 0)) {
+      activeSub.zapAngles = [pAim - 0.26, pAim, pAim + 0.26];
+      activeSub.zapLock = 0.52;
+      sound.effect('sniperLock');
     } else if (activeSub.role === 'flak') {
       for (let k = -1; k <= 1; k++) {
         fire(activeSub.x + k * 5, activeSub.y + 12, pAim + k * 0.16, velocity * (0.94 + Math.abs(k) * 0.08), '#ffd084');

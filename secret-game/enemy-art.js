@@ -36,6 +36,102 @@ function poly(ctx, pts, fill, stroke = INK, lw = 2.0) {
   }
 }
 
+// Reusable high-voltage jagged lightning bolt renderer (used by Tesla Orb, Boss Tesla coils & Bastion Tesla Storm!)
+export function drawElectricBolt(ctx, x1, y1, x2, y2, width = 4, alpha = 1, seed = 0) {
+  const dx = x2 - x1;
+  const dy = y2 - y1;
+  const len = Math.hypot(dx, dy) || 1;
+  const nx = -dy / len;
+  const ny = dx / len;
+  const segs = Math.max(6, Math.min(22, Math.floor(len / 34)));
+
+  const pts = [[x1, y1]];
+  for (let i = 1; i < segs; i++) {
+    const t = i / segs;
+    const jitter = Math.sin(seed * 41 + i * 12.7) * Math.cos(seed * 23 + i * 7.3) * (12 + width * 1.4);
+    pts.push([x1 + dx * t + nx * jitter, y1 + dy * t + ny * jitter]);
+  }
+  pts.push([x2, y2]);
+
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+
+  // Outer electric cyan plasma halo
+  ctx.strokeStyle = `rgba(92, 224, 255, ${0.42 * alpha})`;
+  ctx.lineWidth = width * 3.4;
+  ctx.beginPath();
+  pts.forEach(([px, py], i) => (i === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py)));
+  ctx.stroke();
+
+  // Mid bright electric blue-cyan core
+  ctx.strokeStyle = `rgba(168, 246, 255, ${0.86 * alpha})`;
+  ctx.lineWidth = width * 1.45;
+  ctx.stroke();
+
+  // Blinding white lightning filament
+  ctx.strokeStyle = `rgba(255, 255, 255, ${alpha})`;
+  ctx.lineWidth = Math.max(1.4, width * 0.55);
+  ctx.stroke();
+
+  // Branching miniature high-voltage side forks!
+  ctx.strokeStyle = `rgba(176, 248, 255, ${0.72 * alpha})`;
+  ctx.lineWidth = Math.max(1, width * 0.42);
+  for (let i = 2; i < pts.length - 1; i += 3) {
+    const [bx, by] = pts[i];
+    const side = i % 2 === 0 ? 1 : -1;
+    const blen = 18 + ((i * 13) % 20);
+    const ex = bx + (dx / len) * blen * 0.65 + nx * side * blen * 0.75;
+    const ey = by + (dy / len) * blen * 0.65 + ny * side * blen * 0.75;
+    ctx.beginPath();
+    ctx.moveTo(bx, by);
+    ctx.lineTo((bx + ex) * 0.5 + nx * side * 6, (by + ey) * 0.5 + ny * side * 6);
+    ctx.lineTo(ex, ey);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+// Reusable crisp energy laser beam renderer (for Sniper, Railgunner, Boss Rail-Lance, Valkyrie Razor Cross, Monolith Mirages!)
+export function drawEnergyBeam(ctx, x1, y1, x2, y2, hw = 7, color = '#ff5468', alpha = 1) {
+  const dx = x2 - x1;
+  const dy = y2 - y1;
+  const len = Math.hypot(dx, dy) || 1;
+  const ang = Math.atan2(dy, dx);
+  ctx.save();
+  ctx.translate(x1, y1);
+  ctx.rotate(ang);
+  ctx.globalCompositeOperation = 'lighter';
+
+  // Outer bloom
+  ctx.globalAlpha = 0.34 * alpha;
+  ctx.fillStyle = color;
+  ctx.fillRect(0, -hw * 2.1, len, hw * 4.2);
+
+  // Mid plasma sheath
+  ctx.globalAlpha = 0.82 * alpha;
+  ctx.fillStyle = color;
+  ctx.fillRect(0, -hw * 0.95, len, hw * 1.9);
+
+  // Blinding white-hot core
+  ctx.globalAlpha = 0.98 * alpha;
+  ctx.fillStyle = '#fffef8';
+  ctx.fillRect(0, -Math.max(1.8, hw * 0.42), len, Math.max(3.6, hw * 0.84));
+
+  // Crisp muzzle flare star at beam origin
+  const g = ctx.createRadialGradient(0, 0, 1, 0, 0, hw * 2.8);
+  g.addColorStop(0, '#ffffff');
+  g.addColorStop(0.45, color);
+  g.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.globalAlpha = alpha;
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.arc(0, 0, hw * 2.8, 0, TAU);
+  ctx.fill();
+  ctx.restore();
+}
+
 function grad(ctx, hi, mid, lo, x0 = -18, y0 = -18, x1 = 18, y1 = 18) {
   const g = ctx.createLinearGradient(x0, y0, x1, y1);
   g.addColorStop(0, hi);
@@ -122,20 +218,23 @@ function hazard(ctx, x, y, w, h, col = '#f5be58') {
   ctx.restore();
 }
 
-function drawFoeBody(ctx, e, sectorIndex) {
+function drawFoeBody(ctx, e, sectorIndex, flashPass = false) {
   const sec = SECTOR_ACCENTS[sectorIndex % SECTOR_ACCENTS.length];
   const age = e.age || 0;
   const charge = e.fireIn < 0.6 && e.fireIn >= 0 && e.kind !== 'courier' ? 1 - e.fireIn / 0.6 : 0;
 
-  // Helper to resolve sector-tinted standard enemy colors
-  const stdGrad = (hi, mid, lo, useSec = true) =>
-    useSec && sec ? grad(ctx, sec.hi, sec.mid, sec.lo) : grad(ctx, hi, mid, lo);
+  // When flashPass is true, paint ONLY the exact ship silhouette in crisp cream-white (no ugly circle!)
+  const fPoly = (pts, fill, stroke = INK, lw = 2.0) =>
+    flashPass ? poly(ctx, pts, '#fff5de', '#fff5de', Math.max(0.8, lw * 0.5)) : poly(ctx, pts, fill, stroke, lw);
+  const fGrad = (hi, mid, lo, useSec = true) =>
+    flashPass ? '#fff5de' : useSec && sec ? grad(ctx, sec.hi, sec.mid, sec.lo) : grad(ctx, hi, mid, lo);
 
   if (e.kind === 'raider') {
-    flame(ctx, -6, -11, 5, 10, '#ff8c59', age);
-    flame(ctx, 6, -11, 5, 10, '#ff8c59', age);
-    poly(
-      ctx,
+    if (!flashPass) {
+      flame(ctx, -6, -11, 5, 10, '#ff8c59', age);
+      flame(ctx, 6, -11, 5, 10, '#ff8c59', age);
+    }
+    fPoly(
       [
         [-22, -11],
         [-7, -5],
@@ -148,18 +247,18 @@ function drawFoeBody(ctx, e, sectorIndex) {
         [-7, 7],
         [-18, 10],
       ],
-      stdGrad('#f08a6c', '#d96450', '#6e3244'),
+      fGrad('#f08a6c', '#d96450', '#6e3244'),
       INK,
       2.2,
     );
+    if (flashPass) return;
     poly(ctx, [[-17, -7], [-5, 2], [0, 13], [5, 2], [17, -7], [8, 1], [0, 6], [-8, 1]], '#472638', INK, 1.1);
     poly(ctx, [[-18, -8], [-11, -5], [-14, 3], [-19, 0]], 'rgba(250,241,214,0.72)', null, 0);
     poly(ctx, [[18, -8], [11, -5], [14, 3], [19, 0]], 'rgba(250,241,214,0.72)', null, 0);
     visor(ctx, 0, 4, 8, 7, charge > 0 ? '#fff5dc' : '#ffbe78');
   } else if (e.kind === 'kite') {
-    flame(ctx, 0, -17, 6, 12, '#ff9878', age);
-    poly(
-      ctx,
+    if (!flashPass) flame(ctx, 0, -17, 6, 12, '#ff9878', age);
+    fPoly(
       [
         [0, 22],
         [-20, 1],
@@ -170,20 +269,22 @@ function drawFoeBody(ctx, e, sectorIndex) {
         [12, -17],
         [20, 1],
       ],
-      stdGrad('#ebb0c2', '#cf8299', '#5e394e'),
+      fGrad('#ebb0c2', '#cf8299', '#5e394e'),
       INK,
       2.1,
     );
+    if (flashPass) return;
     poly(ctx, [[-15, 0], [-4, 6], [0, 15], [4, 6], [15, 0], [5, 1], [0, -8], [-5, 1]], '#4a2c40', INK, 1.1);
     poly(ctx, [[-16, 1], [-10, -12], [-7, -8], [-11, 2]], 'rgba(250,241,214,0.72)', null, 0);
     poly(ctx, [[16, 1], [10, -12], [7, -8], [11, 2]], 'rgba(250,241,214,0.72)', null, 0);
     visor(ctx, 0, 2, 7, 8, charge > 0 ? '#fff8e0' : '#ffcf8f');
   } else if (e.kind === 'lancer') {
     const diving = e.locked && e.fireIn <= 0;
-    flame(ctx, -6, -15, 5, diving ? 24 : 11, diving ? '#ffe6a8' : '#ff9a62', age);
-    flame(ctx, 6, -15, 5, diving ? 24 : 11, diving ? '#ffe6a8' : '#ff9a62', age);
-    poly(
-      ctx,
+    if (!flashPass) {
+      flame(ctx, -6, -15, 5, diving ? 24 : 11, diving ? '#ffe6a8' : '#ff9a62', age);
+      flame(ctx, 6, -15, 5, diving ? 24 : 11, diving ? '#ffe6a8' : '#ff9a62', age);
+    }
+    fPoly(
       [
         [0, 27],
         [-9, 10],
@@ -194,19 +295,21 @@ function drawFoeBody(ctx, e, sectorIndex) {
         [16, -15],
         [9, 10],
       ],
-      stdGrad('#f7b586', '#e68c5c', '#7d3844'),
+      fGrad('#f7b586', '#e68c5c', '#7d3844'),
       INK,
       2.2,
     );
+    if (flashPass) return;
     poly(ctx, [[0, 20], [-5, 5], [0, -13], [5, 5]], '#592634', INK, 1.2);
     poly(ctx, [[-13, -12], [-7, 6], [-10, 4], [-14, -8]], 'rgba(250,241,214,0.78)', null, 0);
     poly(ctx, [[13, -12], [7, 6], [10, 4], [14, -8]], 'rgba(250,241,214,0.78)', null, 0);
     visor(ctx, 0, 5, 6, 9, diving ? '#ffffff' : '#ffd285');
   } else if (e.kind === 'gunship') {
-    flame(ctx, -14, -15, 6, 12, '#ff8e59', age);
-    flame(ctx, 14, -15, 6, 12, '#ff8e59', age);
-    poly(
-      ctx,
+    if (!flashPass) {
+      flame(ctx, -14, -15, 6, 12, '#ff8e59', age);
+      flame(ctx, 14, -15, 6, 12, '#ff8e59', age);
+    }
+    fPoly(
       [
         [-24, -10],
         [-15, -17],
@@ -226,10 +329,11 @@ function drawFoeBody(ctx, e, sectorIndex) {
         [-16, 17],
         [-25, 11],
       ],
-      stdGrad('#db8f6a', '#b86246', '#54323f'),
+      fGrad('#db8f6a', '#b86246', '#54323f'),
       INK,
       2.3,
     );
+    if (flashPass) return;
     poly(ctx, [[-21, -8], [-14, -13], [-12, 8], [-21, 9]], '#4c2d3b', INK, 1.2);
     poly(ctx, [[21, -8], [14, -13], [12, 8], [21, 9]], '#4c2d3b', INK, 1.2);
     hazard(ctx, -20, 4, 8, 3.5);
@@ -238,19 +342,21 @@ function drawFoeBody(ctx, e, sectorIndex) {
     poly(ctx, [[19, -7], [14, -11], [15, -4], [19, -3]], PAPER, null, 0);
     visor(ctx, 0, -2, 11, 8, charge > 0 ? '#fff6dc' : '#ffad69');
   } else if (e.kind === 'prism') {
-    // Counter-rotating gyro halo + faceted 3D hexagon prism
-    ctx.save();
-    ctx.rotate(-age * 1.8);
-    ctx.strokeStyle = 'rgba(218, 186, 255, 0.55)';
-    ctx.lineWidth = 1.4;
-    for (let i = 0; i < 4; i++) {
-      ctx.rotate(Math.PI / 2);
-      ctx.beginPath();
-      ctx.arc(0, 0, 22, -0.32, 0.32);
-      ctx.stroke();
+    if (!flashPass) {
+      ctx.save();
+      ctx.rotate(-age * 1.8);
+      ctx.strokeStyle = 'rgba(218, 186, 255, 0.55)';
+      ctx.lineWidth = 1.4;
+      for (let i = 0; i < 4; i++) {
+        ctx.rotate(Math.PI / 2);
+        ctx.beginPath();
+        ctx.arc(0, 0, 22, -0.32, 0.32);
+        ctx.stroke();
+      }
+      ctx.restore();
     }
-    ctx.restore();
-    poly(ctx, [[0, -21], [18, -7], [18, 7], [0, 21], [-18, 7], [-18, -7]], grad(ctx, '#c9b4f5', '#8f76cc', '#3f3169'), INK, 2.2);
+    fPoly([[0, -21], [18, -7], [18, 7], [0, 21], [-18, 7], [-18, -7]], fGrad('#c9b4f5', '#8f76cc', '#3f3169', false), INK, 2.2);
+    if (flashPass) return;
     poly(ctx, [[0, -21], [18, -7], [18, 7], [0, 21]], 'rgba(18, 14, 40, 0.28)', null, 0);
     poly(ctx, [[0, -14], [11, -5], [11, 5], [0, 14], [-11, 5], [-11, -5]], '#302454', INK, 1.4);
     poly(ctx, [[0, -16], [-11, -6], [-4, -4]], 'rgba(255,255,255,0.65)', null, 0);
@@ -259,9 +365,12 @@ function drawFoeBody(ctx, e, sectorIndex) {
     ctx.arc(0, 0, 4.5 + charge * 3, 0, TAU);
     ctx.fill();
   } else if (e.kind === 'minelayer') {
-    flame(ctx, -10, -16, 6, 10, '#ffbe78', age);
-    flame(ctx, 10, -16, 6, 10, '#ffbe78', age);
-    poly(ctx, [[-23, -8], [-11, -17], [11, -17], [23, -8], [21, 13], [9, 19], [-9, 19], [-21, 13]], grad(ctx, '#a3b39c', '#768775', '#394542'), INK, 2.3);
+    if (!flashPass) {
+      flame(ctx, -10, -16, 6, 10, '#ffbe78', age);
+      flame(ctx, 10, -16, 6, 10, '#ffbe78', age);
+    }
+    fPoly([[-23, -8], [-11, -17], [11, -17], [23, -8], [21, 13], [9, 19], [-9, 19], [-21, 13]], fGrad('#a3b39c', '#768775', '#394542', false), INK, 2.3);
+    if (flashPass) return;
     poly(ctx, [[-14, -5], [14, -5], [12, 11], [-12, 11]], '#2b3636', INK, 1.4);
     hazard(ctx, -11, 8, 22, 4, '#ffbe78');
     poly(ctx, [[-17, -4], [-12, -12], [-8, -10], [-14, -2]], PAPER, null, 0);
@@ -271,7 +380,8 @@ function drawFoeBody(ctx, e, sectorIndex) {
     ctx.arc(0, 1, 4.8 + charge * 2.2, 0, TAU);
     ctx.fill();
   } else if (e.kind === 'courier') {
-    poly(ctx, [[0, -20], [18, -10], [22, 4], [13, 17], [0, 21], [-13, 17], [-22, 4], [-18, -10]], grad(ctx, '#fff0ad', '#e8bb54', '#7a5422'), INK, 2.2);
+    fPoly([[0, -20], [18, -10], [22, 4], [13, 17], [0, 21], [-13, 17], [-22, 4], [-18, -10]], fGrad('#fff0ad', '#e8bb54', '#7a5422', false), INK, 2.2);
+    if (flashPass) return;
     poly(ctx, [[-12, -7], [12, -7], [13, 6], [0, 12], [-13, 6]], '#26424a', INK, 1.5);
     poly(ctx, [[-16, -8], [-8, -13], [-10, -5], [-16, -2]], PAPER, null, 0);
     poly(ctx, [[16, -8], [8, -13], [10, -5], [16, -2]], PAPER, null, 0);
@@ -281,19 +391,22 @@ function drawFoeBody(ctx, e, sectorIndex) {
     ctx.arc(0, 0, 2.6, 0, TAU);
     ctx.fill();
   } else if (e.kind === 'vanguard') {
-    flame(ctx, -12, -18, 6, 11, '#79e3d5', age);
-    flame(ctx, 12, -18, 6, 11, '#79e3d5', age);
-    poly(ctx, [[-25, -8], [-15, -19], [15, -19], [25, -8], [23, 15], [11, 21], [-11, 21], [-23, 15]], grad(ctx, '#84acc9', '#4d7396', '#21344d'), INK, 2.4);
+    if (!flashPass) {
+      flame(ctx, -12, -18, 6, 11, '#79e3d5', age);
+      flame(ctx, 12, -18, 6, 11, '#79e3d5', age);
+    }
+    fPoly([[-25, -8], [-15, -19], [15, -19], [25, -8], [23, 15], [11, 21], [-11, 21], [-23, 15]], fGrad('#84acc9', '#4d7396', '#21344d', false), INK, 2.4);
+    if (flashPass) return;
     poly(ctx, [[-16, -6], [16, -6], [14, 12], [-14, 12]], '#1e2e45', INK, 1.5);
     poly(ctx, [[-20, -6], [-12, -14], [-6, -12], [-15, -3]], PAPER, null, 0);
     poly(ctx, [[20, -6], [12, -14], [6, -12], [15, -3]], PAPER, null, 0);
-    // Cyan shield emitter strips along prow
     poly(ctx, [[-19, 10], [-9, 16], [-11, 19], [-21, 13]], '#8cf5e8', INK, 1);
     poly(ctx, [[19, 10], [9, 16], [11, 19], [21, 13]], '#8cf5e8', INK, 1);
     visor(ctx, 0, 1, 14, 8, '#8cf5ff');
   } else if (e.kind === 'swarmpod') {
     const pulse = 0.55 + 0.45 * Math.sin(age * 10);
-    poly(ctx, [[0, -22], [20, -11], [20, 11], [0, 22], [-20, 11], [-20, -11]], grad(ctx, '#a87fb8', '#754f85', '#342145'), INK, 2.3);
+    fPoly([[0, -22], [20, -11], [20, 11], [0, 22], [-20, 11], [-20, -11]], fGrad('#a87fb8', '#754f85', '#342145', false), INK, 2.3);
+    if (flashPass) return;
     poly(ctx, [[0, -14], [12, -7], [12, 7], [0, 14], [-12, 7], [-12, -7]], '#261736', INK, 1.4);
     for (let i = 0; i < 4; i++) {
       const a = (i * TAU) / 4 + Math.PI / 4;
@@ -307,17 +420,17 @@ function drawFoeBody(ctx, e, sectorIndex) {
     ctx.arc(0, 0, 5 + pulse * 2, 0, TAU);
     ctx.fill();
   } else if (e.kind === 'swarmer') {
-    flame(ctx, 0, -12, 4, 9, '#ff9866', age);
-    poly(ctx, [[0, 15], [-12, -4], [0, -14], [12, -4]], grad(ctx, '#ffb88a', '#ff7a52', '#6b2638'), INK, 1.8);
+    if (!flashPass) flame(ctx, 0, -12, 4, 9, '#ff9866', age);
+    fPoly([[0, 15], [-12, -4], [0, -14], [12, -4]], fGrad('#ffb88a', '#ff7a52', '#6b2638', false), INK, 1.8);
+    if (flashPass) return;
     poly(ctx, [[0, 8], [-5, -2], [0, -7], [5, -2]], '#3d1929', null, 0);
     ctx.fillStyle = '#fff5d6';
     ctx.beginPath();
     ctx.arc(0, 2, 2.2, 0, TAU);
     ctx.fill();
   } else if (e.kind === 'sniper') {
-    flame(ctx, 0, -20, 5, 12, '#ff6878', age);
-    poly(
-      ctx,
+    if (!flashPass) flame(ctx, 0, -20, 5, 12, '#ff6878', age);
+    fPoly(
       [
         [0, 26],
         [-7, 13],
@@ -330,25 +443,22 @@ function drawFoeBody(ctx, e, sectorIndex) {
         [19, -8],
         [7, 13],
       ],
-      grad(ctx, '#eb7885', '#c44154', '#4a1b2b'),
+      fGrad('#eb7885', '#c44154', '#4a1b2b', false),
       INK,
       2.2,
     );
-    // Twin parallel forward rail blades
+    if (flashPass) return;
     poly(ctx, [[-6, 4], [-3, 4], [-2.5, 24], [-5.5, 22]], '#2c1724', INK, 1.1);
     poly(ctx, [[3, 4], [6, 4], [5.5, 22], [2.5, 24]], '#2c1724', INK, 1.1);
     poly(ctx, [[-15, -9], [-11, -15], [-9, -6], [-13, -4]], PAPER, null, 0);
     poly(ctx, [[15, -9], [11, -15], [9, -6], [13, -4]], PAPER, null, 0);
-    // Glowing crimson lock-on optic
     const locked = (e.aimLock || 0) > 0;
     ctx.fillStyle = locked ? '#ffffff' : '#ff5468';
     ctx.beginPath();
     ctx.arc(0, 2, locked ? 4.4 : 3.2, 0, TAU);
     ctx.fill();
   } else if (e.kind === 'orbiter') {
-    // 4-bladed armored chakram gun-drone
-    poly(
-      ctx,
+    fPoly(
       [
         [0, -22],
         [7, -11],
@@ -367,10 +477,11 @@ function drawFoeBody(ctx, e, sectorIndex) {
         [-16, -16],
         [-7, -11],
       ],
-      grad(ctx, '#8ef0ed', '#48adb2', '#1b3e4f'),
+      fGrad('#8ef0ed', '#48adb2', '#1b3e4f', false),
       INK,
       2.1,
     );
+    if (flashPass) return;
     ctx.fillStyle = '#182b3b';
     ctx.strokeStyle = INK;
     ctx.lineWidth = 1.6;
@@ -383,10 +494,11 @@ function drawFoeBody(ctx, e, sectorIndex) {
     ctx.arc(0, 0, 4.5 + charge * 2.5, 0, TAU);
     ctx.fill();
   } else if (e.kind === 'bomber') {
-    flame(ctx, -16, -18, 7, 13, '#ffad54', age);
-    flame(ctx, 16, -18, 7, 13, '#ffad54', age);
-    poly(
-      ctx,
+    if (!flashPass) {
+      flame(ctx, -16, -18, 7, 13, '#ffad54', age);
+      flame(ctx, 16, -18, 7, 13, '#ffad54', age);
+    }
+    fPoly(
       [
         [-26, -14],
         [-13, -20],
@@ -403,15 +515,15 @@ function drawFoeBody(ctx, e, sectorIndex) {
         [-13, 20],
         [-24, 16],
       ],
-      grad(ctx, '#ebaa63', '#c47433', '#522c1d'),
+      fGrad('#ebaa63', '#c47433', '#522c1d', false),
       INK,
       2.3,
     );
+    if (flashPass) return;
     poly(ctx, [[-20, -10], [-12, -14], [-12, 12], [-20, 10]], '#3d2219', INK, 1.2);
     poly(ctx, [[20, -10], [12, -14], [12, 12], [20, 10]], '#3d2219', INK, 1.2);
     poly(ctx, [[-22, -11], [-14, -15], [-16, -7], [-22, -5]], PAPER, null, 0);
     poly(ctx, [[22, -11], [14, -15], [16, -7], [22, -5]], PAPER, null, 0);
-    // Central magma mortar bay
     ctx.fillStyle = INK;
     ctx.beginPath();
     ctx.arc(0, 3, 7.5, 0, TAU);
@@ -421,10 +533,10 @@ function drawFoeBody(ctx, e, sectorIndex) {
     ctx.arc(0, 3, 4.8 + charge * 2.4, 0, TAU);
     ctx.fill();
   } else if (e.kind === 'phantom') {
-    flame(ctx, 0, -19, 5, 13, '#c89eff', age);
-    poly(ctx, [[0, 25], [-8, 7], [-23, -14], [-9, -6], [0, -22], [9, -6], [23, -14], [8, 7]], grad(ctx, '#b294f0', '#7054ba', '#231845'), INK, 2.2);
+    if (!flashPass) flame(ctx, 0, -19, 5, 13, '#c89eff', age);
+    fPoly([[0, 25], [-8, 7], [-23, -14], [-9, -6], [0, -22], [9, -6], [23, -14], [8, 7]], fGrad('#b294f0', '#7054ba', '#231845', false), INK, 2.2);
+    if (flashPass) return;
     poly(ctx, [[0, 15], [-5, 3], [0, -12], [5, 3]], '#1c1338', INK, 1.2);
-    // Glowing holographic wing edges
     ctx.strokeStyle = '#e0c6ff';
     ctx.lineWidth = 1.6;
     ctx.beginPath();
@@ -435,18 +547,18 @@ function drawFoeBody(ctx, e, sectorIndex) {
     ctx.stroke();
     visor(ctx, 0, 2, 8, 7, '#e2c6ff');
   } else if (e.kind === 'healer') {
-    // Rotating 3-petal emerald nano-manipulator + glowing medical cross
     ctx.save();
     ctx.rotate(age * 1.4);
     for (let i = 0; i < 3; i++) {
       ctx.rotate(TAU / 3);
-      poly(ctx, [[-5, -10], [5, -10], [8, -19], [0, -23], [-8, -19]], grad(ctx, '#8ef0b8', '#46a374', '#1a4236'), INK, 1.8);
+      fPoly([[-5, -10], [5, -10], [8, -19], [0, -23], [-8, -19]], fGrad('#8ef0b8', '#46a374', '#1a4236', false), INK, 1.8);
     }
     ctx.restore();
-    ctx.fillStyle = INK;
+    ctx.fillStyle = flashPass ? '#fff5de' : INK;
     ctx.beginPath();
     ctx.arc(0, 0, 14.5, 0, TAU);
     ctx.fill();
+    if (flashPass) return;
     ctx.fillStyle = '#183d32';
     ctx.strokeStyle = '#8ef5b8';
     ctx.lineWidth = 1.8;
@@ -458,11 +570,11 @@ function drawFoeBody(ctx, e, sectorIndex) {
     ctx.fillRect(-2.6, -7.5, 5.2, 15);
     ctx.fillRect(-7.5, -2.6, 15, 5.2);
   } else if (e.kind === 'ace') {
-    // Mini-Flagship Crimson & Gold Ace Interceptor!
-    flame(ctx, -9, -22, 6, 18, '#ffd56b', age);
-    flame(ctx, 9, -22, 6, 18, '#ffd56b', age);
-    poly(
-      ctx,
+    if (!flashPass) {
+      flame(ctx, -9, -22, 6, 18, '#ffd56b', age);
+      flame(ctx, 9, -22, 6, 18, '#ffd56b', age);
+    }
+    fPoly(
       [
         [0, 27],
         [9, 10],
@@ -477,10 +589,11 @@ function drawFoeBody(ctx, e, sectorIndex) {
         [-27, 2],
         [-9, 10],
       ],
-      grad(ctx, '#ff7380', '#d13448', '#521426'),
+      fGrad('#ff7380', '#d13448', '#521426', false),
       INK,
       2.4,
     );
+    if (flashPass) return;
     poly(ctx, [[-21, -9], [-10, -5], [-14, 4], [-23, 1]], '#ffd56b', INK, 1.2);
     poly(ctx, [[21, -9], [10, -5], [14, 4], [23, 1]], '#ffd56b', INK, 1.2);
     poly(ctx, [[0, 21], [-5, 4], [0, -13], [5, 4]], '#2b1020', INK, 1.2);
@@ -488,9 +601,12 @@ function drawFoeBody(ctx, e, sectorIndex) {
     poly(ctx, [[19, -11], [12, -8], [15, -3], [21, -6]], PAPER, null, 0);
     visor(ctx, 0, 4, 9, 10, '#fff2b8');
   } else if (e.kind === 'dreadcourier') {
-    flame(ctx, -14, -21, 7, 13, '#79e3d5', age);
-    flame(ctx, 14, -21, 7, 13, '#79e3d5', age);
-    poly(ctx, [[-27, -14], [-14, -23], [14, -23], [27, -14], [27, 13], [14, 23], [-14, 23], [-27, 13]], grad(ctx, '#fff0ad', '#e0ae3f', '#6b4719'), INK, 2.5);
+    if (!flashPass) {
+      flame(ctx, -14, -21, 7, 13, '#79e3d5', age);
+      flame(ctx, 14, -21, 7, 13, '#79e3d5', age);
+    }
+    fPoly([[-27, -14], [-14, -23], [14, -23], [27, -14], [27, 13], [14, 23], [-14, 23], [-27, 13]], fGrad('#fff0ad', '#e0ae3f', '#6b4719', false), INK, 2.5);
+    if (flashPass) return;
     poly(ctx, [[-18, -9], [18, -9], [18, 11], [-18, 11]], '#2b3a42', INK, 1.6);
     poly(ctx, [[-22, -11], [-12, -18], [12, -18], [22, -11], [14, -12], [-14, -12]], PAPER, null, 0);
     hazard(ctx, -15, 13, 30, 4, '#ffe18c');
@@ -501,7 +617,8 @@ function drawFoeBody(ctx, e, sectorIndex) {
     ctx.fill();
   } else if (e.kind === 'volatile') {
     const pulse = 0.55 + 0.45 * Math.sin(age * 13);
-    poly(ctx, [[-16, -12], [-8, -19], [8, -19], [16, -12], [16, 12], [8, 19], [-8, 19], [-16, 12]], grad(ctx, '#7d6458', '#4f3c36', '#261c1c'), INK, 2.2);
+    fPoly([[-16, -12], [-8, -19], [8, -19], [16, -12], [16, 12], [8, 19], [-8, 19], [-16, 12]], fGrad('#7d6458', '#4f3c36', '#261c1c', false), INK, 2.2);
+    if (flashPass) return;
     hazard(ctx, -12, -13, 24, 4.5, '#ffbe5c');
     hazard(ctx, -12, 8.5, 24, 4.5, '#ffbe5c');
     ctx.fillStyle = INK;
@@ -511,7 +628,8 @@ function drawFoeBody(ctx, e, sectorIndex) {
     ctx.fillStyle = '#fff5c8';
     ctx.fillRect(-5, -2, 10, 4);
   } else if (e.kind === 'shieldgen') {
-    poly(ctx, [[0, -22], [19, -11], [22, 0], [19, 11], [0, 22], [-19, 11], [-22, 0], [-19, -11]], grad(ctx, '#58b4cc', '#2a6b82', '#122f3d'), INK, 2.2);
+    fPoly([[0, -22], [19, -11], [22, 0], [19, 11], [0, 22], [-19, 11], [-22, 0], [-19, -11]], fGrad('#58b4cc', '#2a6b82', '#122f3d', false), INK, 2.2);
+    if (flashPass) return;
     for (const s of [-1, 1]) {
       poly(ctx, [[s * 6, -14], [s * 16, -7], [s * 16, 7], [s * 6, 14], [s * 10, 0]], '#163847', INK, 1.3);
     }
@@ -523,8 +641,9 @@ function drawFoeBody(ctx, e, sectorIndex) {
   } else if (e.kind === 'gravmine') {
     ctx.save();
     ctx.rotate(age * 2.4);
-    poly(ctx, [[0, -19], [13, -13], [19, 0], [13, 13], [0, 19], [-13, 13], [-19, 0], [-13, -13]], grad(ctx, '#8259ba', '#492e73', '#1c1033'), INK, 2.2);
+    fPoly([[0, -19], [13, -13], [19, 0], [13, 13], [0, 19], [-13, 13], [-19, 0], [-13, -13]], fGrad('#8259ba', '#492e73', '#1c1033', false), INK, 2.2);
     ctx.restore();
+    if (flashPass) return;
     ctx.fillStyle = '#090b16';
     ctx.strokeStyle = '#d89eff';
     ctx.lineWidth = 2.2;
@@ -537,13 +656,13 @@ function drawFoeBody(ctx, e, sectorIndex) {
     ctx.arc(0, 0, 3.8 + 1.4 * Math.sin(age * 11), 0, TAU);
     ctx.fill();
   } else if (e.kind === 'turretbarge') {
-    poly(ctx, [[-27, -15], [27, -15], [29, 10], [19, 21], [-19, 21], [-29, 10]], grad(ctx, '#94acc2', '#60758c', '#263447'), INK, 2.4);
+    fPoly([[-27, -15], [27, -15], [29, 10], [19, 21], [-19, 21], [-29, 10]], fGrad('#94acc2', '#60758c', '#263447', false), INK, 2.4);
+    if (flashPass) return;
     poly(ctx, [[-19, -9], [19, -9], [19, 12], [-19, 12]], '#263447', INK, 1.5);
     hazard(ctx, -22, -12, 44, 4, '#ffbe6b');
     poly(ctx, [[-24, -4], [-18, -4], [-18, 8], [-24, 8]], '#ffad6b', INK, 1.2);
     poly(ctx, [[18, -4], [24, -4], [24, 8], [18, 8]], '#ffad6b', INK, 1.2);
   } else if (e.kind === 'sawblade') {
-    // NEW #22 — Spinning 6-tooth armored circular buzzsaw interceptor!
     ctx.save();
     ctx.rotate(age * 9.5 * (e.dir || 1));
     const teeth = [];
@@ -552,18 +671,20 @@ function drawFoeBody(ctx, e, sectorIndex) {
       const rad = i % 2 === 0 ? 23 : 13;
       teeth.push([Math.cos(a) * rad, Math.sin(a) * rad]);
     }
-    poly(ctx, teeth, grad(ctx, '#f5d2a4', '#d96b48', '#5e2330'), INK, 2.0);
-    // Gleaming ceramic cutting edge highlights on outer blade tips
-    ctx.strokeStyle = PAPER;
-    ctx.lineWidth = 1.6;
-    for (let i = 0; i < 6; i++) {
-      const a = (i * TAU) / 6;
-      ctx.beginPath();
-      ctx.moveTo(Math.cos(a) * 14, Math.sin(a) * 14);
-      ctx.lineTo(Math.cos(a) * 21, Math.sin(a) * 21);
-      ctx.stroke();
+    fPoly(teeth, fGrad('#f5d2a4', '#d96b48', '#5e2330', false), INK, 2.0);
+    if (!flashPass) {
+      ctx.strokeStyle = PAPER;
+      ctx.lineWidth = 1.6;
+      for (let i = 0; i < 6; i++) {
+        const a = (i * TAU) / 6;
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(a) * 14, Math.sin(a) * 14);
+        ctx.lineTo(Math.cos(a) * 21, Math.sin(a) * 21);
+        ctx.stroke();
+      }
     }
     ctx.restore();
+    if (flashPass) return;
     ctx.fillStyle = '#1b2234';
     ctx.strokeStyle = INK;
     ctx.lineWidth = 2;
@@ -580,11 +701,11 @@ function drawFoeBody(ctx, e, sectorIndex) {
     ctx.arc(0, 0, 2, 0, TAU);
     ctx.fill();
   } else if (e.kind === 'railgunner') {
-    // NEW #23 — Heavy twin-pronged armored rail-cruiser!
-    flame(ctx, -11, -20, 6, 13, '#7ef2e6', age);
-    flame(ctx, 11, -20, 6, 13, '#7ef2e6', age);
-    poly(
-      ctx,
+    if (!flashPass) {
+      flame(ctx, -11, -20, 6, 13, '#7ef2e6', age);
+      flame(ctx, 11, -20, 6, 13, '#7ef2e6', age);
+    }
+    fPoly(
       [
         [-20, -19],
         [20, -19],
@@ -597,11 +718,11 @@ function drawFoeBody(ctx, e, sectorIndex) {
         [-19, 25],
         [-24, -4],
       ],
-      grad(ctx, '#9ec4d9', '#507d9c', '#21384f'),
+      fGrad('#9ec4d9', '#507d9c', '#21384f', false),
       INK,
       2.3,
     );
-    // Ceramic rail edge bevels + glowing inner magnetic coils
+    if (flashPass) return;
     for (const s of [-1, 1]) {
       poly(ctx, [[s * 17, -14], [s * 20, -3], [s * 16, 22], [s * 13, 22]], PAPER, null, 0);
       ctx.fillStyle = (e.aimLock || 0) > 0 ? '#ffffff' : '#7ef2e6';
@@ -609,10 +730,14 @@ function drawFoeBody(ctx, e, sectorIndex) {
     }
     visor(ctx, 0, -7, 16, 8, (e.aimLock || 0) > 0 ? '#fff5c8' : '#7ef2e6');
   } else if (e.kind === 'teslaorb') {
-    // NEW #24 — Floating dual-spire Tesla disruptor with live crackling electric arc!
-    poly(ctx, [[-17, -12], [17, -12], [20, 6], [11, 16], [-11, 16], [-20, 6]], grad(ctx, '#73b2d9', '#35608a', '#172945'), INK, 2.2);
+    fPoly([[-17, -12], [17, -12], [20, 6], [11, 16], [-11, 16], [-20, 6]], fGrad('#73b2d9', '#35608a', '#172945', false), INK, 2.2);
     for (const s of [-1, 1]) {
       const cx = s * 11;
+      if (flashPass) {
+        ctx.fillStyle = '#fff5de';
+        ctx.fillRect(cx - 4, -18, 8, 26);
+        continue;
+      }
       ctx.fillStyle = INK;
       ctx.fillRect(cx - 4, -18, 8, 26);
       ctx.fillStyle = '#d99e52';
@@ -625,7 +750,7 @@ function drawFoeBody(ctx, e, sectorIndex) {
       ctx.arc(cx, -16, 4, 0, TAU);
       ctx.fill();
     }
-    // Live crackling jagged cyan lightning jumping between the two coil spires!
+    if (flashPass) return;
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
     const j1 = Math.sin(age * 46 + e.x) * 4.5;
@@ -647,30 +772,28 @@ function drawFoeBody(ctx, e, sectorIndex) {
     ctx.arc(0, 6, 4.2 + charge * 2.5, 0, TAU);
     ctx.fill();
   } else if (e.kind === 'fabricator') {
-    // NEW #25 — Compact armored Mini-Carrier Drone with glowing launch bay!
-    flame(ctx, -14, -18, 6, 12, '#ffbe78', age);
-    flame(ctx, 14, -18, 6, 12, '#ffbe78', age);
-    poly(ctx, [[-25, -16], [25, -16], [28, 8], [18, 20], [-18, 20], [-28, 8]], grad(ctx, '#b8a894', '#7d6e63', '#362e30'), INK, 2.4);
-    // Recessed dark launch bay chute
+    if (!flashPass) {
+      flame(ctx, -14, -18, 6, 12, '#ffbe78', age);
+      flame(ctx, 14, -18, 6, 12, '#ffbe78', age);
+    }
+    fPoly([[-25, -16], [25, -16], [28, 8], [18, 20], [-18, 20], [-28, 8]], fGrad('#b8a894', '#7d6e63', '#362e30', false), INK, 2.4);
+    if (flashPass) return;
     ctx.fillStyle = '#0e1522';
     ctx.fillRect(-10, -8, 20, 24);
     ctx.strokeStyle = INK;
     ctx.lineWidth = 1.6;
     ctx.strokeRect(-10, -8, 20, 24);
-    // Scrolling runway guide bars
     const step = Math.floor(age * 6) % 3;
     for (let i = 0; i < 3; i++) {
       ctx.fillStyle = i === step ? '#ffe082' : 'rgba(255, 200, 108, 0.35)';
       ctx.fillRect(-5, -4 + i * 6.5, 10, 2.4);
     }
     hazard(ctx, -11, 15, 22, 4, '#ffd478');
-    // Offset starboard sensor tower
     poly(ctx, [[12, -13], [22, -13], [22, 8], [12, 8]], '#4a4347', INK, 1.4);
     visor(ctx, 17, -3, 8, 6, '#8cf5ff');
     poly(ctx, [[-22, -13], [-13, -13], [-13, 6], [-22, 6]], PAPER, null, 0);
   } else {
-    // Fallback
-    poly(ctx, [[0, 18], [-16, -8], [0, -16], [16, -8]], grad(ctx, '#f08a6c', '#d96450', '#6e3244'), INK, 2.2);
+    fPoly([[0, 18], [-16, -8], [0, -16], [16, -8]], fGrad('#f08a6c', '#d96450', '#6e3244'), INK, 2.2);
   }
 }
 
@@ -783,6 +906,41 @@ export function renderFoe(ctx, e, sectorIndex = 0) {
     ctx.beginPath();
     ctx.arc(dx, dy, 16 + (1 - p) * 14, 0, TAU);
     ctx.stroke();
+    ctx.restore();
+  }
+
+  // Tesla Orb crackling static preview lines before high-voltage zap!
+  if (e.kind === 'teslaorb' && e.zapWarn > 0 && e.zapAngles) {
+    const p = Math.min(1, 1 - e.zapWarn / 0.52);
+    ctx.save();
+    for (const ang of e.zapAngles) {
+      const len = 360 + p * 60;
+      const ex = Math.sin(ang) * len;
+      const ey = Math.cos(ang) * len;
+      ctx.strokeStyle = `rgba(128, 242, 255, ${0.28 + p * 0.62})`;
+      ctx.lineWidth = 1.2 + p * 1.4;
+      ctx.setLineDash([7, 7]);
+      ctx.beginPath();
+      ctx.moveTo(0, 8);
+      ctx.lineTo(ex, ey);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+    ctx.restore();
+  }
+
+  // Active enemy lasers & crackling electric lightning zaps!
+  if (e.activeBeams && e.activeBeams.length > 0) {
+    ctx.save();
+    ctx.translate(-e.x, -e.y);
+    for (const bm of e.activeBeams) {
+      const alpha = Math.min(1, (bm.life / bm.maxLife) * 1.6);
+      if (bm.kind === 'zap') {
+        drawElectricBolt(ctx, bm.x1, bm.y1, bm.x2, bm.y2, bm.hw || 5, alpha, (e.age || 0) + bm.x2 * 0.01);
+      } else {
+        drawEnergyBeam(ctx, bm.x1, bm.y1, bm.x2, bm.y2, bm.hw || 7, bm.color || '#ff5468', alpha);
+      }
+    }
     ctx.restore();
   }
 
@@ -965,16 +1123,12 @@ export function renderFoe(ctx, e, sectorIndex = 0) {
     ctx.restore();
   }
 
-  // Clean hit flash bloom
+  // Exact ship-silhouette hit-flash (NO circular white blob!)
   if (e.flash > 0) {
     const f = Math.min(1, e.flash / 0.13);
     ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
-    ctx.globalAlpha = 0.65 * f;
-    ctx.fillStyle = '#fff5df';
-    ctx.beginPath();
-    ctx.arc(0, 0, 19, 0, TAU);
-    ctx.fill();
+    ctx.globalAlpha = 0.78 * f;
+    drawFoeBody(ctx, e, sectorIndex, true);
     ctx.restore();
   }
 

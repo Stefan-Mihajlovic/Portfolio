@@ -4369,6 +4369,24 @@ function update(dt) {
       }
     }
 
+    // Active discrete enemy & boss Laser Beams, Orbital MEGA-LASERS, and Crackling Electric Lightning Zaps!
+    if (!enemy.dead && enemy.megaShake > 0) {
+      addShake(enemy.megaShake);
+      enemy.megaShake = 0;
+    }
+    if (!enemy.dead && enemy.activeBeams && enemy.activeBeams.length > 0) {
+      for (const bm of enemy.activeBeams) {
+        const hitDist = (bm.hw || 6.5) * (bm.kind === 'mega' ? 0.88 : 0.92) + player.r;
+        const d = pointToSegmentDist(player.x, player.y, bm.x1, bm.y1, bm.x2, bm.y2);
+        if (d < hitDist) {
+          if (player.dashTime > 0 || overshieldTime > 0) continue;
+          hitPlayer();
+          if (hull <= 0) return;
+          break;
+        }
+      }
+    }
+
     // Active Laser-Tether collision between linked gate drones!
     if (!enemy.dead && enemy.linkPartner && !enemy.linkPartner.dead && (enemy.tetherWarmup || 0) <= 0) {
       const d = pointToSegmentDist(player.x, player.y, enemy.x, enemy.y, enemy.linkPartner.x, enemy.linkPartner.y);

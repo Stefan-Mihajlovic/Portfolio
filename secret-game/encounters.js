@@ -630,6 +630,10 @@ export function flyEnemy(e, rawDt, w, h, player, shots, sound, enemies, ionWind 
   e.age += dt;
   e.flash = Math.max(0, e.flash - rawDt);
   if (e.shieldFlash > 0) e.shieldFlash = Math.max(0, e.shieldFlash - rawDt);
+  if (e.activeBeams && e.activeBeams.length > 0) {
+    for (const bm of e.activeBeams) bm.life -= rawDt;
+    e.activeBeams = e.activeBeams.filter((bm) => bm.life > 0);
+  }
   const wv = e.wave || 1;
 
   // Side-entry curved ribbon flankers (enter from LEFT/RIGHT with off-screen warning telegraph!)
@@ -1162,23 +1166,28 @@ export function flyEnemy(e, rawDt, w, h, player, shots, sound, enemies, ionWind 
       e.aimLock -= dt;
       e.tilt = -e.aimAngle;
       if (e.aimLock <= 0) {
-        const spd = Math.min(430, 355 * e.threat);
         const a = e.aimAngle || 0;
         const px = Math.cos(a) * 9;
         const py = -Math.sin(a) * 9;
+        const reach = Math.hypot(w, h) + 120;
+        e.activeBeams = e.activeBeams || [];
         for (const s of [-1, 1]) {
-          shots.push({
-            x: e.x + Math.sin(a) * 16 + px * s,
-            y: e.y + Math.cos(a) * 16 + py * s,
-            r: 4.5,
-            vx: Math.sin(a) * spd,
-            vy: Math.cos(a) * spd,
-            hostile: true,
-            color: '#8cf5ff',
+          const sx = e.x + Math.sin(a) * 18 + px * s;
+          const sy = e.y + Math.cos(a) * 18 + py * s;
+          e.activeBeams.push({
+            x1: sx,
+            y1: sy,
+            x2: sx + Math.sin(a) * reach,
+            y2: sy + Math.cos(a) * reach,
+            hw: 5.5,
+            kind: 'laser',
+            color: '#7ef2ff',
+            life: 0.28,
+            maxLife: 0.28,
           });
         }
-        sound.effect('dash');
-        e.fireIn = Math.max(1.9, 2.55 / e.threat);
+        sound.effect('railLaser');
+        e.fireIn = Math.max(2.05, 2.7 / e.threat);
       }
       return;
     }
@@ -1197,32 +1206,47 @@ export function flyEnemy(e, rawDt, w, h, player, shots, sound, enemies, ionWind 
   }
 
   if (e.kind === 'teslaorb') {
-    // NEW: Floating Tesla Orb Disruptor weaving mid-field firing 3-way forked cyan electric arcs!
+    // NEW: Floating Tesla Orb Disruptor weaving mid-field & ZAPPING real crackling forked electric arcs!
     const holdY = h * (e.holdY || 0.24);
     const arrival = Math.max(0, Math.min(e.cruise, (holdY - e.y) * 2.2));
-    e.vy += ((e.age < 8.2 ? arrival : e.cruise * 1.45) - e.vy) * (1 - Math.exp(-dt * 4));
-    e.vx = e.dir * Math.sin(e.age * 1.6) * 52;
+    e.vy += ((e.age < 8.4 ? arrival : e.cruise * 1.45) - e.vy) * (1 - Math.exp(-dt * 4));
+    e.vx = e.zapWarn > 0 ? e.vx * Math.exp(-dt * 9) : e.dir * Math.sin(e.age * 1.6) * 52;
     e.x = Math.max(e.r + 16, Math.min(w - e.r - 16, e.x + e.vx * dt));
     e.y += e.vy * dt;
     e.tilt = Math.sin(e.age * 2.5) * 0.1;
+
+    if (e.zapWarn > 0) {
+      e.zapWarn -= dt;
+      if (e.zapWarn <= 0 && e.zapAngles) {
+        const reach = 420;
+        e.activeBeams = e.activeBeams || [];
+        for (const ang of e.zapAngles) {
+          e.activeBeams.push({
+            x1: e.x,
+            y1: e.y + 8,
+            x2: e.x + Math.sin(ang) * reach,
+            y2: e.y + 8 + Math.cos(ang) * reach,
+            hw: 5.5,
+            kind: 'zap',
+            color: '#8cf5ff',
+            life: 0.3,
+            maxLife: 0.3,
+          });
+        }
+        e.zapAngles = null;
+        sound.effect('zap');
+        e.fireIn = Math.max(1.65, 2.2 / e.threat);
+      }
+      return;
+    }
+
     if (e.y > 22 && e.age < 7.4) {
       e.fireIn -= dt;
       if (e.fireIn <= 0) {
         const aim = Math.atan2(player.x - e.x, Math.max(70, player.y - e.y));
-        const spd = Math.min(245, 188 * e.threat);
-        for (const off of [-0.26, 0, 0.26]) {
-          shots.push({
-            x: e.x,
-            y: e.y + 10,
-            r: 4.3,
-            vx: Math.sin(aim + off) * spd,
-            vy: Math.cos(aim + off) * spd,
-            hostile: true,
-            color: '#8cf5ff',
-          });
-        }
-        sound.effect('dash');
-        e.fireIn = Math.max(1.4, 1.95 / e.threat);
+        e.zapAngles = [aim - 0.3, aim, aim + 0.3];
+        e.zapWarn = 0.52;
+        sound.effect('sniperLock');
       }
     }
     return;
@@ -1275,18 +1299,22 @@ export function flyEnemy(e, rawDt, w, h, player, shots, sound, enemies, ionWind 
       e.aimLock -= dt;
       e.tilt = -e.aimAngle;
       if (e.aimLock <= 0) {
-        const spd = Math.min(470, 390 * e.threat);
-        shots.push({
-          x: e.x,
-          y: e.y + 12,
-          r: 4.4,
-          vx: Math.sin(e.aimAngle) * spd,
-          vy: Math.cos(e.aimAngle) * spd,
-          hostile: true,
-          color: '#ff4d5e',
+        const a = e.aimAngle || 0;
+        const reach = Math.hypot(w, h) + 120;
+        e.activeBeams = e.activeBeams || [];
+        e.activeBeams.push({
+          x1: e.x + Math.sin(a) * 14,
+          y1: e.y + Math.cos(a) * 14,
+          x2: e.x + Math.sin(a) * reach,
+          y2: e.y + Math.cos(a) * reach,
+          hw: 6.5,
+          kind: 'laser',
+          color: '#ff4d64',
+          life: 0.24,
+          maxLife: 0.24,
         });
-        sound.effect('dash');
-        e.fireIn = Math.max(1.85, 2.5 / e.threat);
+        sound.effect('railLaser');
+        e.fireIn = Math.max(1.95, 2.6 / e.threat);
       }
       return;
     }

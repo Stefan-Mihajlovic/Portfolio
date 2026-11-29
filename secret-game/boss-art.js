@@ -1,5 +1,6 @@
 // Bespoke Aerospace Ink-and-Enamel Flagship & Mechanical Subsystem Renderers
 // Matches the layered vector-plate aesthetic of Kestrel / Falcon / Aegis / Ship Forge.
+import { drawElectricBolt, drawEnergyBeam } from './enemy-art.js';
 
 const TAU = Math.PI * 2;
 const INK = '#0a101d';
@@ -2019,50 +2020,114 @@ export function renderBoss(ctx, b, w, h, helpers) {
     ctx.restore();
   }
 
-  // Carrier Carpet-Bomb vertical danger lanes telegraph
+  // Carrier Orbital MEGA-LASER Columns telegraph & colossal blinding plasma beam columns!
   if (b.carpetLanes) {
     const cl = b.carpetLanes;
-    const p = Math.min(1, cl.t / cl.warn);
     const colW = w / cl.cols;
     ctx.save();
     ctx.translate(-b.x, -b.y);
-    for (let i = 0; i < cl.cols; i++) {
-      if (cl.safeCols.includes(i)) continue;
-      const lx = i * colW;
-      ctx.fillStyle = `rgba(255, 132, 64, ${0.06 + p * 0.16})`;
-      ctx.fillRect(lx + 4, b.y + 16, colW - 8, h - b.y);
-      ctx.strokeStyle = `rgba(255, 186, 98, ${0.28 + p * 0.56})`;
-      ctx.lineWidth = 1.5;
-      ctx.setLineDash([8, 8]);
-      ctx.beginPath();
-      ctx.moveTo(lx + colW / 2, b.y + 16);
-      ctx.lineTo(lx + colW / 2, h);
-      ctx.stroke();
-      ctx.setLineDash([]);
+    if (!cl.dropped) {
+      const p = Math.min(1, cl.t / cl.warn);
+      const pulse = 0.72 + 0.28 * Math.sin(b.age * 28);
+      for (let i = 0; i < cl.cols; i++) {
+        if (cl.safeCols.includes(i)) continue;
+        const lx = i * colW;
+        const cx = lx + colW * 0.5;
+        // Pulsing orbital warning corridor
+        ctx.fillStyle = `rgba(255, 92, 42, ${(0.07 + p * 0.22) * pulse})`;
+        ctx.fillRect(lx + 4, 0, colW - 8, h);
+        // Tightening inner charge bar showing exact moment of detonation
+        const innerW = (colW - 14) * p;
+        ctx.fillStyle = `rgba(255, 206, 118, ${0.12 + p * 0.26})`;
+        ctx.fillRect(cx - innerW * 0.5, 0, innerW, h);
+        // Crisp locking border rails
+        ctx.strokeStyle = `rgba(255, 186, 98, ${0.38 + p * 0.6})`;
+        ctx.lineWidth = 1.6 + p * 1.4;
+        ctx.setLineDash([12, 8]);
+        ctx.beginPath();
+        ctx.moveTo(lx + 5, 0);
+        ctx.lineTo(lx + 5, h);
+        ctx.moveTo(lx + colW - 5, 0);
+        ctx.lineTo(lx + colW - 5, h);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        // Orbital emitter charge flare at top of danger column
+        ctx.fillStyle = `rgba(255, 232, 168, ${0.5 + p * 0.5})`;
+        ctx.beginPath();
+        ctx.arc(cx, 12, 6 + p * 14, 0, TAU);
+        ctx.fill();
+      }
     }
     ctx.restore();
   }
 
-  // Valkyrie Razor-Cross converging diagonal lock telegraph!
-  if (b.razorCross) {
+  // Valkyrie Razor-Cross converging diagonal lock telegraph + tightening reticle!
+  if (b.razorCross && !b.razorCross.fired) {
     const rc = b.razorCross;
     const p = Math.min(1, rc.t / rc.warn);
     ctx.save();
     ctx.translate(-b.x, -b.y);
     for (const line of rc.lines) {
-      ctx.strokeStyle = rc.fired ? 'rgba(255, 232, 198, 0.92)' : `rgba(138, 245, 255, ${0.28 + p * 0.65})`;
-      ctx.lineWidth = rc.fired ? 4.5 : 1.4 + p * 1.6;
-      if (!rc.fired) ctx.setLineDash([10, 7]);
+      // Soft glowing preview beam sheath
+      ctx.strokeStyle = `rgba(126, 245, 255, ${0.18 + p * 0.34})`;
+      ctx.lineWidth = 5 + p * 4;
       ctx.beginPath();
       ctx.moveTo(line.x1, line.y1);
       ctx.lineTo(line.x2, line.y2);
+      ctx.stroke();
+      // Crisp dashed laser sightline
+      ctx.strokeStyle = `rgba(232, 252, 255, ${0.45 + p * 0.55})`;
+      ctx.lineWidth = 1.4 + p * 1.4;
+      ctx.setLineDash([12, 8]);
+      ctx.lineDashOffset = -b.age * 48;
+      ctx.beginPath();
+      ctx.moveTo(line.x1, line.y1);
+      ctx.lineTo(line.x2, line.y2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      // Wing emitter charge star
+      ctx.fillStyle = `rgba(182, 252, 255, ${0.55 + p * 0.45})`;
+      ctx.beginPath();
+      ctx.arc(line.x1, line.y1, 4 + p * 7, 0, TAU);
+      ctx.fill();
+    }
+    if (rc.focusX !== undefined) {
+      // Tightening diamond convergence reticle
+      const r = 24 - p * 14;
+      ctx.strokeStyle = `rgba(255, 134, 152, ${0.5 + p * 0.5})`;
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.moveTo(rc.focusX, rc.focusY - r);
+      ctx.lineTo(rc.focusX + r, rc.focusY);
+      ctx.lineTo(rc.focusX, rc.focusY + r);
+      ctx.lineTo(rc.focusX - r, rc.focusY);
+      ctx.closePath();
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  // Bastion Tesla Storm crackling static preview lines before lightning strike!
+  if (b.teslaWarn) {
+    const tw = b.teslaWarn;
+    const p = Math.min(1, tw.t / tw.warn);
+    ctx.save();
+    ctx.translate(-b.x, -b.y);
+    for (const seg of tw.lines) {
+      ctx.strokeStyle = `rgba(128, 242, 255, ${0.28 + p * 0.65})`;
+      ctx.lineWidth = 1.4 + p * 1.6;
+      ctx.setLineDash([8, 7]);
+      ctx.lineDashOffset = -b.age * 54;
+      ctx.beginPath();
+      ctx.moveTo(seg.x1, seg.y1);
+      ctx.lineTo(seg.x2, seg.y2);
       ctx.stroke();
       ctx.setLineDash([]);
     }
     ctx.restore();
   }
 
-  // Monolith Holographic Mirage Clones (with glitch scanline shimmer!)
+  // Monolith Holographic Mirage Clones (with aimed violet laser sight telegraph!)
   if (b.mirages && b.mirages.length > 0) {
     for (const m of b.mirages) {
       const alpha = m.fired ? Math.max(0, 1 - (m.t - 0.95) / 0.4) : 0.48 + 0.22 * Math.sin(b.age * 32);
@@ -2070,14 +2135,18 @@ export function renderBoss(ctx, b, w, h, helpers) {
       ctx.translate(m.x - b.x + Math.sin(b.age * 50) * 1.5, m.y - b.y);
       if (!m.fired) {
         const p = Math.min(1, m.t / 0.95);
-        ctx.strokeStyle = `rgba(214, 158, 255, ${0.35 + p * 0.6})`;
-        ctx.lineWidth = 1.4 + p * 1.4;
-        ctx.setLineDash([7, 6]);
+        const ang = m.aim ?? 0;
+        ctx.save();
+        ctx.rotate(-ang);
+        ctx.strokeStyle = `rgba(214, 158, 255, ${0.35 + p * 0.62})`;
+        ctx.lineWidth = 1.4 + p * 1.6;
+        if (m.t < 0.65) ctx.setLineDash([8, 6]);
         ctx.beginPath();
-        ctx.moveTo(0, 20);
-        ctx.lineTo(0, h);
+        ctx.moveTo(0, 16);
+        ctx.lineTo(0, Math.hypot(w, h));
         ctx.stroke();
         ctx.setLineDash([]);
+        ctx.restore();
       }
       ctx.globalAlpha = alpha * 0.68;
       ctx.scale(b.scale * 0.92, b.scale * 0.92);
@@ -2368,6 +2437,59 @@ export function renderBoss(ctx, b, w, h, helpers) {
       ctx.stroke();
       ctx.setLineDash([]);
       ctx.restore();
+    }
+    if (p.role === 'tesla' && p.zapLock > 0 && p.zapAngles) {
+      const pr = Math.min(1, 1 - p.zapLock / 0.52);
+      ctx.save();
+      for (const a of p.zapAngles) {
+        ctx.strokeStyle = `rgba(128, 242, 255, ${0.32 + pr * 0.65})`;
+        ctx.lineWidth = 1.4 + pr * 1.5;
+        ctx.setLineDash([7, 6]);
+        ctx.beginPath();
+        ctx.moveTo(p.x, p.y + 8);
+        ctx.lineTo(p.x + Math.sin(a) * 520, p.y + 8 + Math.cos(a) * 520);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+      ctx.restore();
+    }
+  }
+
+  // Draw all live Boss Active Beams (Orbital MEGA-LASERS, Valkyrie Razor-Cross, Monolith Mirages, Rail-Lances & Crackling Lightning Zaps!)
+  if (b.activeBeams && b.activeBeams.length > 0) {
+    for (const bm of b.activeBeams) {
+      const frac = Math.max(0, bm.life / bm.maxLife);
+      const alpha = Math.min(1, frac * 2.2);
+      if (bm.kind === 'mega') {
+        // COLOSSAL ORBITAL MEGA-LASER COLUMN!
+        const pulse = 0.88 + 0.12 * Math.sin(b.age * 52 + bm.x1 * 0.05);
+        const hw = bm.hw * (0.45 + 0.55 * Math.min(1, frac * 3.5)) * pulse;
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        // Outer blazing solar-orange plasma wall
+        ctx.fillStyle = `rgba(255, 92, 36, ${0.36 * alpha})`;
+        ctx.fillRect(bm.x1 - hw * 1.28, 0, hw * 2.56, h + 40);
+        // Inner roaring amber-gold beam
+        ctx.fillStyle = `rgba(255, 198, 92, ${0.84 * alpha})`;
+        ctx.fillRect(bm.x1 - hw * 0.88, 0, hw * 1.76, h + 40);
+        // Blinding white-hot center shaft
+        ctx.fillStyle = `rgba(255, 253, 244, ${0.98 * alpha})`;
+        ctx.fillRect(bm.x1 - hw * 0.44, 0, hw * 0.88, h + 40);
+        // Top orbital aperture blast flare
+        const flare = ctx.createRadialGradient(bm.x1, 14, 4, bm.x1, 14, hw * 1.9);
+        flare.addColorStop(0, `rgba(255, 255, 255, ${alpha})`);
+        flare.addColorStop(0.45, `rgba(255, 168, 68, ${0.75 * alpha})`);
+        flare.addColorStop(1, 'rgba(255, 92, 36, 0)');
+        ctx.fillStyle = flare;
+        ctx.beginPath();
+        ctx.arc(bm.x1, 14, hw * 1.9, 0, TAU);
+        ctx.fill();
+        ctx.restore();
+      } else if (bm.kind === 'zap') {
+        drawElectricBolt(ctx, bm.x1, bm.y1, bm.x2, bm.y2, bm.hw || 6, alpha, b.age + bm.x1 * 0.02 + bm.x2 * 0.01);
+      } else {
+        drawEnergyBeam(ctx, bm.x1, bm.y1, bm.x2, bm.y2, bm.hw || 7.5, bm.color || '#7ef5ff', alpha);
+      }
     }
   }
 
