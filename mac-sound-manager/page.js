@@ -154,3 +154,34 @@ function animateVisibleWaves(svg, draw) {
   document.fonts.ready.then(schedule);
   sync();
 })();
+
+// Leave native scrolling available with touch, a trackpad, or the keyboard.
+(() => {
+  const track = document.querySelector('.tour-slides');
+  if (!track) return;
+  const controls = document.querySelector('.tour-controls');
+  const [previous, next] = controls.querySelectorAll('button');
+  const slides = Array.from(track.children);
+  const starts = () => slides.map(slide =>
+    Math.min(slide.offsetLeft - slides[0].offsetLeft, track.scrollWidth - track.clientWidth));
+  const sync = () => {
+    previous.disabled = track.scrollLeft <= 2;
+    next.disabled = track.scrollLeft >= track.scrollWidth - track.clientWidth - 2;
+  };
+  function move(direction) {
+    const offsets = starts();
+    const target = direction > 0
+      ? offsets.find(offset => offset > track.scrollLeft + 2)
+      : offsets.reverse().find(offset => offset < track.scrollLeft - 2);
+    if (target !== undefined) track.scrollTo({
+      left: target,
+      behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth'
+    });
+  }
+  previous.addEventListener('click', () => move(-1));
+  next.addEventListener('click', () => move(1));
+  track.addEventListener('scroll', sync, { passive: true });
+  new ResizeObserver(sync).observe(track);
+  controls.hidden = false;
+  sync();
+})();
