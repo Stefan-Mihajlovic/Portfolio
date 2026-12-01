@@ -811,6 +811,49 @@ function compactInPlace(arr, keep) {
   arr.length = out;
 }
 
+// --- Pre-baked FX sprites (zero per-frame gradient cost) ---
+const fxGlowCache = new Map();
+function fxGlow(color = '#ff7d52') {
+  let c = fxGlowCache.get(color);
+  if (c) return c;
+  const base = /^#[0-9a-f]{6}/i.test(color) ? color.slice(0, 7) : /^#[0-9a-f]{3}$/i.test(color) ? '#' + [...color.slice(1)].map((ch) => ch + ch).join('') : '#ff7d52';
+  c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const g = c.getContext('2d');
+  const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  gr.addColorStop(0, base + 'd9');
+  gr.addColorStop(0.28, base + '66');
+  gr.addColorStop(0.62, base + '1c');
+  gr.addColorStop(1, base + '00');
+  g.fillStyle = gr;
+  g.fillRect(0, 0, 64, 64);
+  fxGlowCache.set(color, c);
+  return c;
+}
+
+let vignetteSprite = null;
+function getVignette() {
+  if (vignetteSprite) return vignetteSprite;
+  const s = 256;
+  const c = document.createElement('canvas');
+  c.width = c.height = s;
+  const g = c.getContext('2d');
+  const gr = g.createRadialGradient(s / 2, s / 2, s * 0.26, s / 2, s / 2, s * 0.72);
+  gr.addColorStop(0, 'rgba(3, 6, 14, 0)');
+  gr.addColorStop(0.55, 'rgba(3, 6, 14, 0.16)');
+  gr.addColorStop(1, 'rgba(2, 4, 10, 0.62)');
+  g.fillStyle = gr;
+  g.fillRect(0, 0, s, s);
+  vignetteSprite = c;
+  return c;
+}
+function drawVignette(strength = 1) {
+  ctx.save();
+  ctx.globalAlpha = strength;
+  ctx.drawImage(getVignette(), -30, -30, w + 60, h + 60);
+  ctx.restore();
+}
+
 function resize(keepEntities = false) {
   const box = canvas.getBoundingClientRect();
   if (!box.width || !box.height) return;
@@ -860,6 +903,16 @@ function paintShip(x, y, width, angle = 0, thrust = 1, variant = selectedRig, op
   ctx.quadraticCurveTo(-width * 0.055 + sway * 0.5, tail + plume * 0.65, sway, tail + plume);
   ctx.quadraticCurveTo(width * 0.055 + sway * 0.5, tail + plume * 0.65, width * 0.1, tail);
   ctx.fill();
+
+  // Soft additive engine bloom behind the plume
+  {
+    const gs = width * (0.62 + 0.18 * boost) * (0.92 + 0.08 * Math.sin((introTime + time) * 41));
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalAlpha = 0.55;
+    ctx.drawImage(fxGlow(opts.overdrive ? '#ffba73' : accent), sway * 0.4 - gs / 2, tail + plume * 0.28 - gs / 2, gs, gs);
+    ctx.restore();
+  }
 
   // Overdrive aura
   if (opts.overdrive) {
@@ -1257,6 +1310,7 @@ function draw() {
     }
 
     if (intro) {
+      drawVignette(0.85);
       ctx.restore();
       return;
     }
@@ -1728,6 +1782,11 @@ function draw() {
     ctx.rotate(Math.atan2(s.vx, -s.vy));
 
     if (s.homing) {
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = 0.6;
+      ctx.drawImage(fxGlow('#ffb45a'), -11, -12, 22, 30);
+      ctx.restore();
       ctx.globalAlpha = 0.92;
       ctx.fillStyle = '#ffd18a';
       ctx.beginPath();
@@ -1760,6 +1819,7 @@ function draw() {
     if (s.pierce > 0) {
       ctx.globalAlpha = 0.86;
       ctx.globalCompositeOperation = 'lighter';
+      ctx.drawImage(fxGlow('#ffc861'), -14, -22, 28, 44);
       ctx.fillStyle = 'rgba(255, 212, 112, 0.34)';
       ctx.fillRect(-4.6, -13, 9.2, 26);
       ctx.fillStyle = '#ffcb6b';
@@ -1774,9 +1834,14 @@ function draw() {
     ctx.globalCompositeOperation = 'lighter';
     const bw = s.heavy ? 4.2 : s.focused ? 2.5 : 2.0;
     const bh = s.focused ? 21 : s.heavy ? 16 : 14;
+    const coreCol = s.overdrive ? '#ffcf7d' : s.focused ? '#96f6ff' : '#7ae2f2';
+    // Soft bloom + fading motion streak behind the bolt
+    ctx.drawImage(fxGlow(coreCol), -bw * 4, -bh * 0.95, bw * 8, bh * 2.1);
+    ctx.fillStyle = coreCol + '30';
+    ctx.fillRect(-bw * 0.45, bh * 0.45, bw * 0.9, bh * 1.1);
     ctx.fillStyle = s.color || (s.focused ? '#99f7ff48' : '#6fddff3a');
     ctx.fillRect(-bw * 1.5, -bh * 0.55, bw * 3.0, bh * 1.12);
-    ctx.fillStyle = s.overdrive ? '#ffcf7d' : s.focused ? '#96f6ff' : '#7ae2f2';
+    ctx.fillStyle = coreCol;
     ctx.fillRect(-bw * 0.68, -bh * 0.5, bw * 1.36, bh);
     ctx.fillStyle = '#fffaf0';
     ctx.fillRect(-bw * 0.3, -bh * 0.42, bw * 0.6, bh * 0.54);
@@ -1823,7 +1888,18 @@ function draw() {
   for (const ring of impacts) {
     const progress = 1 - ring.life / ring.maxLife;
     ctx.save();
-    if (ring.star) {
+    if (ring.flash) {
+      const inv = 1 - progress;
+      const r = ring.radius * (0.45 + Math.sqrt(progress) * 0.75);
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = inv * 0.9;
+      ctx.drawImage(fxGlow(ring.color), ring.x - r, ring.y - r, r * 2, r * 2);
+      const cr = r * 0.55 * inv;
+      if (cr > 1) {
+        ctx.globalAlpha = inv * inv;
+        ctx.drawImage(fxGlow('#fff6e0'), ring.x - cr, ring.y - cr, cr * 2, cr * 2);
+      }
+    } else if (ring.star) {
       const s = ring.radius * (0.55 + progress * 0.95);
       const a = 1 - progress;
       ctx.translate(ring.x, ring.y);
@@ -2041,6 +2117,24 @@ function draw() {
     }
   }
 
+  // Cinematic edge vignette (drawn under hostile fire so bullets stay fully readable)
+  drawVignette(warp ? 0.6 : 1);
+
+  // Hostile bullet bloom pass (one composite switch for all bullets)
+  {
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalAlpha = 0.62;
+    let n = 0;
+    for (const s of shots) {
+      if (!s.hostile || s.bossMissile) continue;
+      if (++n > 420) break;
+      const gr = Math.min(60, (s.r + 2) * (s.sawBoomerang ? 2.6 : 3.1));
+      ctx.drawImage(fxGlow(s.color || '#ff7d52'), s.x - gr, s.y - gr, gr * 2, gr * 2);
+    }
+    ctx.restore();
+  }
+
   // PASS 2: Hostile bullets rendered ABOVE player lasers, sparks, and debris so enemy fire is ALWAYS crisp and readable!
   for (const s of shots) {
     if (!s.hostile) continue;
@@ -2201,12 +2295,19 @@ function draw() {
   if (gameSettings.scorePopups) {
     for (const pop of popups) {
       const p = 1 - pop.life / pop.maxLife;
+      const pop0 = p < 0.16 ? 1.38 - (p / 0.16) * 0.38 : 1;
       ctx.save();
       ctx.globalAlpha = Math.min(1, (1 - p) * 1.6);
-      ctx.fillStyle = pop.color;
-      ctx.font = `700 ${pop.size}px ui-monospace, monospace`;
+      ctx.translate(pop.x, pop.y - (1 - (1 - p) * (1 - p)) * 24);
+      ctx.scale(pop0, pop0);
+      ctx.font = `800 ${pop.size}px ui-monospace, monospace`;
       ctx.textAlign = 'center';
-      ctx.fillText(pop.text, pop.x, pop.y - p * 22);
+      ctx.lineJoin = 'round';
+      ctx.lineWidth = 3.2;
+      ctx.strokeStyle = 'rgba(5, 9, 18, 0.85)';
+      ctx.strokeText(pop.text, 0, 0);
+      ctx.fillStyle = pop.color;
+      ctx.fillText(pop.text, 0, 0);
       ctx.restore();
     }
   }
@@ -2219,21 +2320,30 @@ function draw() {
     ctx.save();
     ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
     const cy = h * 0.24;
+    const enter = 1 - Math.pow(1 - Math.min(1, p / 0.2), 3);
+    const lineW = w * enter;
 
     ctx.fillStyle = banner.tone === 'warn' ? 'rgba(32, 12, 18, 0.58)' : 'rgba(9, 15, 26, 0.42)';
-    ctx.fillRect(0, cy - 27, w, 54);
+    ctx.fillRect(0, cy - 27 * enter, w, 54 * enter);
     ctx.fillStyle = accent;
-    ctx.fillRect(0, cy - 27, w, 1.5);
-    ctx.fillRect(0, cy + 25.5, w, 1.5);
+    ctx.fillRect((w - lineW) / 2, cy - 27, lineW, 1.5);
+    ctx.fillRect((w - lineW) / 2, cy + 25.5, lineW, 1.5);
+    // Subtle light sweep across the bar
+    const sweepX = -120 + (w + 240) * Math.min(1, p / 0.55);
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalAlpha *= 0.35;
+    ctx.drawImage(fxGlow(accent), sweepX - 110, cy - 30, 220, 60);
+    ctx.restore();
 
     ctx.textAlign = 'center';
     ctx.font = '700 10px ui-monospace, monospace';
     ctx.fillStyle = accent;
-    ctx.fillText(banner.kicker, w / 2, cy - 8);
+    ctx.fillText(banner.kicker, w / 2, cy - 8 + (1 - enter) * 6);
 
     ctx.font = '800 22px Cabinet, sans-serif';
     ctx.fillStyle = '#faf1d6';
-    ctx.fillText(banner.headline, w / 2, cy + 14);
+    ctx.fillText(banner.headline, w / 2, cy + 14 + (1 - enter) * 10);
     ctx.restore();
   }
 
@@ -2302,6 +2412,16 @@ function spawnHitFeedback(x, y, target, shot) {
 
 function burst(object, color, heavy = false) {
   const count = heavy ? 22 : 13;
+  // White-hot core flash + colored fireball bloom
+  impacts.push({
+    x: object.x,
+    y: object.y,
+    radius: (object.r || 16) * (heavy ? 4.2 : 3.2),
+    color,
+    flash: true,
+    life: heavy ? 0.34 : 0.24,
+    maxLife: heavy ? 0.34 : 0.24,
+  });
   impacts.push({
     x: object.x,
     y: object.y,
@@ -5510,7 +5630,7 @@ function update(dt) {
   if (sparks.length > 140) sparks.splice(0, sparks.length - 140);
   if (smoke.length > 70) smoke.splice(0, smoke.length - 70);
   if (debris.length > 60) debris.splice(0, debris.length - 60);
-  if (impacts.length > 32) impacts.splice(0, impacts.length - 32);
+  if (impacts.length > 48) impacts.splice(0, impacts.length - 48);
 
   const sparkDamp = Math.exp(-dt * 3.5);
   for (let i = 0; i < sparks.length; i++) {
