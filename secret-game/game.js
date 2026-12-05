@@ -6092,9 +6092,8 @@ canvas.addEventListener('pointerdown', (e) => {
   if (e.button === 2) {
     e.preventDefault();
     setMouseFocus(true);
-    return;
   }
-  if (pointer || e.button !== 0) return;
+  if (pointer || (e.button !== 0 && e.button !== 2)) return;
   if (weaponOverheated) attemptPerfectVent();
   try {
     canvas.setPointerCapture(e.pointerId);
@@ -6139,6 +6138,7 @@ canvas.addEventListener('pointerdown', (e) => {
     goalY: player.y,
     lift,
     isTouch: e.pointerType === 'touch',
+    button: e.button,
     focused: touchFocused,
   };
   if (touchFocused) updateHud();
@@ -6162,6 +6162,8 @@ canvas.addEventListener('pointermove', (e) => {
 });
 function releasePointer(e) {
   if (pointer?.id === e.pointerId) {
+    // Releasing the other mouse button must not end a drag started by this one
+    if (e.type === 'pointerup' && e.pointerType === 'mouse' && e.button !== pointer.button) return;
     const wasFocused = pointer.focused;
     pointer = null;
     if (wasFocused) updateHud();
