@@ -4499,7 +4499,7 @@ function update(dt) {
   player.ghosts = player.ghosts.filter((g) => g.life > 0);
 
   // Firing logic + Chicken Invaders Thermal Cooling & Overheat Lockout!
-  const wantsFire = !controlsLocked && (keys.has('Space') || Boolean(pointer) || autoFire);
+  const wantsFire = !controlsLocked && (keys.has('Space') || Boolean(pointer) || mouseFocusHeld || autoFire);
   const isFiring = wantsFire && !weaponOverheated;
 
   // Cryo Nebula sub-zero atmosphere cools weapons +40% faster!
