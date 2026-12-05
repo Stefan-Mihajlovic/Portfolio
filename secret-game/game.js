@@ -3721,7 +3721,7 @@ function hitPlayer() {
 }
 
 function preciseSteering() {
-  return keys.has('ShiftLeft') || keys.has('ShiftRight') || Boolean(pointer?.focused);
+  return keys.has('ShiftLeft') || keys.has('ShiftRight') || mouseFocusHeld || Boolean(pointer?.focused);
 }
 
 function attemptPerfectVent() {
@@ -6029,12 +6029,21 @@ mixer.addEventListener('toggle', () => {
   }
 });
 
+// Right mouse button = hold-to-Focus (LANCE precision mode); Dash stays on C / touch button.
+let mouseFocusHeld = false;
+function setMouseFocus(on) {
+  if (mouseFocusHeld === on) return;
+  mouseFocusHeld = on;
+  if (mode === 'playing') updateHud();
+}
 canvas.addEventListener('contextmenu', (e) => {
-  if (mode === 'playing') {
-    e.preventDefault();
-    triggerPhaseDash();
-  }
+  if (mode === 'playing') e.preventDefault();
 });
+window.addEventListener('pointerup', (e) => {
+  if (e.button === 2) setMouseFocus(false);
+});
+window.addEventListener('pointercancel', () => setMouseFocus(false));
+window.addEventListener('blur', () => setMouseFocus(false));
 
 // Suppress iOS Safari double-tap-and-hold magnifier loupe & mobile double-tap/pinch zoom on the playfield!
 const blockCanvasGesture = (e) => {
@@ -6082,7 +6091,7 @@ canvas.addEventListener('pointerdown', (e) => {
   if (mode !== 'playing') return;
   if (e.button === 2) {
     e.preventDefault();
-    triggerPhaseDash();
+    setMouseFocus(true);
     return;
   }
   if (pointer || e.button !== 0) return;
