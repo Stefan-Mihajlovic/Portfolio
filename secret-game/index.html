@@ -29,7 +29,7 @@
             <b id="score">000000</b>
           </span>
           <span class="wave-metric">
-            <span class="metric-label">Wave <b id="wave">01</b></span>
+            <span class="metric-label"><span id="sector-name"></span>Wave <b id="wave">01</b></span>
             <i class="wave-track" aria-hidden="true"></i>
           </span>
           <div id="combo-hud" class="combo-hud" hidden>
@@ -191,7 +191,7 @@
         <div class="menu-stack">
           <span id="pause-kicker" class="pause-kicker" hidden>SECTOR 01 · WAVE 01 · KESTREL</span>
           <h1 id="title">Low Orbit</h1>
-          <p id="message">Dodge incoming fire. Clear each wave.</p>
+          <p id="message">Select ship</p>
 
           <dl id="debrief" hidden>
             <div>
@@ -223,7 +223,7 @@
           <fieldset id="rig-select" class="rig-select">
             <legend class="sr-only">Choose your ship</legend>
             <button type="button" class="rig-option" data-rig="kestrel" aria-pressed="true">
-              <canvas class="rig-preview" data-ship="kestrel" width="112" height="112" aria-hidden="true"></canvas>
+              <canvas class="rig-preview" data-ship="kestrel" width="224" height="224" aria-hidden="true"></canvas>
               <span class="rig-meta">
                 <strong>Kestrel</strong>
                 <small>Rail-Lance</small>
@@ -231,7 +231,7 @@
               </span>
             </button>
             <button type="button" class="rig-option" data-rig="falcon" aria-pressed="false">
-              <canvas class="rig-preview" data-ship="falcon" width="112" height="112" aria-hidden="true"></canvas>
+              <canvas class="rig-preview" data-ship="falcon" width="224" height="224" aria-hidden="true"></canvas>
               <span class="rig-meta">
                 <strong>Falcon</strong>
                 <small>Seekers</small>
@@ -239,28 +239,21 @@
               </span>
             </button>
             <button type="button" class="rig-option" data-rig="aegis" aria-pressed="false">
-              <canvas class="rig-preview" data-ship="aegis" width="112" height="112" aria-hidden="true"></canvas>
+              <canvas class="rig-preview" data-ship="aegis" width="224" height="224" aria-hidden="true"></canvas>
               <span class="rig-meta">
                 <strong>Aegis</strong>
                 <small>Tri-Plasma</small>
                 <span class="rig-pips" data-pips="aegis"></span>
               </span>
             </button>
-            <div class="rig-custom-wrap">
-              <button type="button" class="rig-option rig-custom" data-rig="custom" aria-pressed="false">
-                <canvas class="rig-preview" data-ship="custom" width="112" height="112" aria-hidden="true"></canvas>
-                <span class="rig-meta">
-                  <strong>Custom</strong>
-                  <small id="custom-rig-sub">LO-11200</small>
-                  <span class="rig-pips" data-pips="custom"></span>
-                </span>
-              </button>
-              <button id="custom-edit-btn" type="button" class="rig-edit-btn" aria-label="Customize ship" title="Customize ship">
-                <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76Z" />
-                </svg>
-              </button>
-            </div>
+            <button type="button" class="rig-option rig-custom" data-rig="custom" aria-pressed="false">
+              <canvas class="rig-preview" data-ship="custom" width="224" height="224" aria-hidden="true"></canvas>
+              <span class="rig-meta">
+                <strong>Custom</strong>
+                <small id="custom-rig-sub">LO-11200</small>
+                <span class="rig-pips" data-pips="custom"></span>
+              </span>
+            </button>
           </fieldset>
 
           <div id="pause-quick-bar" class="pause-quick-bar" hidden>
@@ -293,16 +286,15 @@
 
           <div class="launch-row">
             <button id="action" class="hero-btn primary" type="button">
-              <svg class="oc-bolt oc-bolt-l" aria-hidden="true" width="14" height="16" viewBox="0 0 14 16" fill="currentColor">
-                <path d="M9.5 0.5 2 9h4.6L4.5 15.5 12 7H7.4Z" />
-              </svg>
               <svg class="play-icon" aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="currentColor">
                 <path d="M3.5 2.4a1 1 0 0 1 1.5-.86l8.6 5.6a1 1 0 0 1 0 1.72l-8.6 5.6A1 1 0 0 1 3.5 13.6Z" />
               </svg>
               <span id="action-text">Play</span>
-              <svg class="oc-bolt oc-bolt-r" aria-hidden="true" width="14" height="16" viewBox="0 0 14 16" fill="currentColor">
-                <path d="M9.5 0.5 2 9h4.6L4.5 15.5 12 7H7.4Z" />
-              </svg>
+            </button>
+            <button id="custom-edit-btn" type="button" class="hero-btn secondary-btn" title="Customize ship">
+              <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76Z" />
+              </svg> Forge
             </button>
             <button id="hangar-open" class="hero-btn secondary-btn upgrade-btn" type="button">
               <i class="coin-dot" aria-hidden="true"></i><span>Upgrades</span>
@@ -399,17 +391,18 @@
 
       <section id="forge-screen" class="forge-screen" aria-label="Custom Ship Forge" aria-hidden="true">
         <div class="forge-hud-top">
+          <h2>Ship forge</h2>
           <div class="forge-pwr-wrap">
             <div class="forge-pwr-head">
-              <span>REACTOR POWER</span>
-              <b id="forge-pwr-text">8 / 10 PWR</b>
+              <span>Reactor</span>
+              <b id="forge-pwr-text"></b>
             </div>
             <div id="forge-pwr-bars" class="forge-pwr-bars" aria-hidden="true"></div>
           </div>
-          <div id="forge-stats" class="forge-stat-strip"></div>
         </div>
 
         <div id="forge-nodes" class="forge-radial-stage">
+          <div id="forge-space" aria-hidden="true"></div>
           <div class="forge-col forge-col-left">
             <div class="forge-slot-wrap" data-slot="nose">
               <button type="button" class="forge-node" data-slot="nose" aria-pressed="false"></button>
@@ -433,13 +426,15 @@
           </div>
         </div>
 
+        <div id="forge-stats" class="forge-stat-strip"></div>
         <div class="forge-bottom-dock">
           <div class="forge-bottom-left">
+            <div class="forge-paint-label">Paint <strong id="paint-name"></strong></div>
             <div id="forge-paints" class="forge-paints" aria-label="Hull paint scheme"></div>
             <div class="forge-code-pill">
-              <span class="forge-code-label">CODE</span>
+              <span class="forge-code-label">Build</span>
               <b id="forge-code-val">LO-11200</b>
-              <button id="forge-copy-btn" type="button" class="forge-copy-btn">COPY</button>
+              <button id="forge-copy-btn" type="button" class="forge-copy-btn">Copy</button>
             </div>
           </div>
 
@@ -449,14 +444,14 @@
                 id="forge-import-input"
                 type="text"
                 maxlength="16"
-                placeholder="IMPORT CODE (LO-XXXXX)"
+                placeholder="Enter code"
                 spellcheck="false"
                 autocomplete="off"
                 aria-label="Import build code"
               />
-              <button type="submit" class="forge-load-btn">LOAD</button>
+              <button type="submit" class="forge-load-btn">Load</button>
             </form>
-            <button id="forge-equip" type="button" class="forge-equip-btn">▶ FLY CUSTOM</button>
+            <button id="forge-equip" type="button" class="forge-equip-btn"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M2 12 22 2l-7 21-4-9 6-7-8 6z"/></svg> Launch</button>
           </div>
           <p id="forge-status" class="forge-status" aria-live="polite"></p>
         </div>

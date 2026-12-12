@@ -1,3 +1,4 @@
+import { FORGE_SLOTS, updateForgeUI } from './forge-ui.js';
 import { connectFlightPassage } from '../assets/sky/flight-passage.js';
 import {
   PALETTE,
@@ -15,7 +16,7 @@ import {
   drawDerelictHull,
   drawPyreHulk,
   drawPlanets,
-  loadPlanets,
+  loadWorld,
   getSector,
   getSectorName,
   getSectorHazard,
@@ -26,6 +27,7 @@ import {
   drawPickup,
   drawInterceptor,
   drawBankedShip,
+  projectPort,
 } from './art.js';
 import { createEnemy, spawnFormation, flyEnemy, getWaveProfile, waveLength, waveNames } from './encounters.js';
 import {
@@ -491,6 +493,7 @@ syncFullscreen();
 
 const canvas = document.querySelector('#arena > canvas');
 const ctx = canvas.getContext('2d', { alpha: false, desynchronized: true }) || canvas.getContext('2d');
+const sectorNameEl = document.querySelector('#sector-name');
 const waveLabel = document.querySelector('#wave');
 const panel = document.querySelector('#panel');
 const title = document.querySelector('#title');
@@ -597,7 +600,6 @@ const player = {
   dashCd: 0,
   dashDx: 0,
   dashDy: -1,
-  muzzle: 0,
   recoil: 0,
   trails: [[], []],
   ghosts: [],
@@ -707,8 +709,6 @@ let lastVitalsMaxHull = -1;
 let lastVitalsMaxShields = -1;
 let lastVitalsHull = -1;
 let lastVitalsShields = -1;
-let prevForgeHull = null;
-let prevForgeShields = null;
 let runCoins = 0;
 let missileTimer = 0;
 let weaponHeat = 0;
@@ -718,10 +718,11 @@ let ventAttempted = false;
 let ventBoostTime = 0;
 
 let distance = 0;
+let sectorOrigin = 0;
 let introTime = 0;
 let introCursorX = 0.5;
 let introCursorY = 0.5;
-let introShip = { x: 0, y: 0, vx: 0, vy: 0, heading: 0.72, roll: 0, muzzle: 0, recoil: 0, trails: [[], []], ready: false };
+const introShip = { recoil: 0 };
 let forgeActive = false;
 let forgeBlend = 0;
 let forgeDraft = null;
@@ -854,6 +855,18 @@ function drawVignette(strength = 1) {
   ctx.restore();
 }
 
+const patrol = { x: 0, y: 0, size: 0 };
+function layoutPatrol() {
+  if (mode !== 'intro' || !canvas.clientHeight) return;
+  const mobile = matchMedia('(max-width: 820px) and (orientation: portrait)').matches;
+  const scale = h / canvas.clientHeight;
+  const top = document.querySelector('header').getBoundingClientRect().bottom * scale;
+  const gap = Math.max(0, title.getBoundingClientRect().top * scale - top);
+  patrol.x = w * (mobile ? 0.5 : 0.78);
+  patrol.y = mobile ? top + gap * 0.5 : h * 0.46;
+  patrol.size = mobile ? (gap < 32 ? 0 : Math.min(w * 0.32, gap * 0.68)) : Math.min(w * 0.224, h * 0.4);
+}
+
 function resize(keepEntities = false) {
   const box = canvas.getBoundingClientRect();
   if (!box.width || !box.height) return;
@@ -874,11 +887,124 @@ function resize(keepEntities = false) {
     }
   }
   if (!keepEntities) pointer = null;
+  if (forgeActive && !keepEntities) {
+    forgeDemoShots = [];
+    introShip.recoil = 0;
+  }
+  layoutPatrol();
   draw();
 }
 
+const PLAYER_SIZE = 41;
+
+let departurePose;
+function playerPose() {
+  const pose = {
+    variant: selectedRig === 'custom' ? getActiveCustomBuild() : selectedRig,
+    x: player.x, y: player.y, size: PLAYER_SIZE, roll: player.bank, recoil: player.recoil, heading: 0,
+  };
+  if (departurePose && time < 0.46) {
+    const remaining = (1 - time / 0.46) ** 3;
+    for (const key of ['x', 'y', 'size', 'roll', 'heading']) {
+      pose[key] += (departurePose[key] - pose[key]) * remaining;
+    }
+  }
+  return pose;
+}
+
+function playerPort(part, side = 1) {
+  return projectPort(playerPose(), part, side);
+}
+
+function launchPoint({ x, y }) {
+  return { x, y, launchY: y };
+}
+
+function drawFriendlyShots(projectiles, scale = 1) {
+  for (const s of projectiles) {
+    if (s.hostile) continue;
+    ctx.save();
+    // Cut the trail at the launch point until the bolt clears its own mount.
+    if (s.launchY != null && Math.abs(s.launchY - s.y) < 34 * scale && s.vy < 0) {
+      ctx.beginPath();
+      ctx.rect(s.x - 50, s.y - 60, 100, 60 + s.launchY - s.y);
+      ctx.clip();
+    }
+    ctx.translate(s.x, s.y);
+    ctx.scale(scale, scale);
+    ctx.rotate(Math.atan2(s.vx, -s.vy));
+
+    if (s.homing) {
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = 0.6;
+      ctx.drawImage(fxGlow('#ffb45a'), -11, -12, 22, 30);
+      ctx.restore();
+      ctx.globalAlpha = 0.92;
+      ctx.fillStyle = '#ffd18a';
+      ctx.beginPath();
+      ctx.moveTo(0, -8);
+      ctx.lineTo(3.2, 4);
+      ctx.lineTo(0, 2);
+      ctx.lineTo(-3.2, 4);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#fff9e6';
+      ctx.fillRect(-1, -6, 2, 6);
+      ctx.restore();
+      continue;
+    }
+
+    if (s.reflected) {
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.fillStyle = 'rgba(130, 245, 255, 0.45)';
+      ctx.beginPath();
+      ctx.arc(0, 0, 8.5, 0, TAU);
+      ctx.fill();
+      ctx.fillStyle = '#9bf3f7';
+      ctx.fillRect(-2.4, -10, 4.8, 20);
+      ctx.fillStyle = '#fffef4';
+      ctx.fillRect(-1.1, -8, 2.2, 13);
+      ctx.restore();
+      continue;
+    }
+
+    if (s.pierce > 0) {
+      ctx.globalAlpha = 0.86;
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.drawImage(fxGlow('#ffc861'), -14, -22, 28, 44);
+      ctx.fillStyle = 'rgba(255, 212, 112, 0.34)';
+      ctx.fillRect(-4.6, -13, 9.2, 26);
+      ctx.fillStyle = '#ffcb6b';
+      ctx.fillRect(-2.2, -11, 4.4, 22);
+      ctx.fillStyle = '#fffdf2';
+      ctx.fillRect(-1, -9, 2, 14);
+      ctx.restore();
+      continue;
+    }
+
+    ctx.globalAlpha = weaponLevel >= 5 ? 0.68 : 0.8;
+    ctx.globalCompositeOperation = 'lighter';
+    const bw = s.heavy ? 4.2 : s.focused ? 2.5 : 2.0;
+    const bh = s.focused ? 21 : s.heavy ? 16 : 14;
+    const coreCol = s.overdrive ? '#ffcf7d' : s.focused ? '#96f6ff' : '#7ae2f2';
+    // Soft bloom + fading motion streak behind the bolt
+    ctx.drawImage(fxGlow(coreCol), -bw * 4, -bh * 0.95, bw * 8, bh * 2.1);
+    ctx.fillStyle = coreCol + '30';
+    ctx.fillRect(-bw * 0.45, bh * 0.45, bw * 0.9, bh * 1.1);
+    ctx.fillStyle = s.color || (s.focused ? '#99f7ff48' : '#6fddff3a');
+    ctx.fillRect(-bw * 1.5, -bh * 0.55, bw * 3.0, bh * 1.12);
+    ctx.fillStyle = coreCol;
+    ctx.fillRect(-bw * 0.68, -bh * 0.5, bw * 1.36, bh);
+    ctx.fillStyle = '#fffaf0';
+    ctx.fillRect(-bw * 0.3, -bh * 0.42, bw * 0.6, bh * 0.54);
+    ctx.restore();
+  }
+}
+
 function paintShip(x, y, width, angle = 0, thrust = 1, variant = selectedRig, opts = {}) {
-  const accent = getRigAccent(variant);
+  const build = variant === 'custom' ? opts.build || getActiveCustomBuild() : null;
+  const accent = build ? CUSTOM_PARTS.paint[build.paint].accent : getRigAccent(variant);
   const skinId = meta.equippedSkin[variant] || 'standard';
   const roll = opts.roll || 0;
   ctx.save();
@@ -903,6 +1029,32 @@ function paintShip(x, y, width, angle = 0, thrust = 1, variant = selectedRig, op
   ctx.quadraticCurveTo(-width * 0.055 + sway * 0.5, tail + plume * 0.65, sway, tail + plume);
   ctx.quadraticCurveTo(width * 0.055 + sway * 0.5, tail + plume * 0.65, width * 0.1, tail);
   ctx.fill();
+
+  // The outboard engines follow the same bank and pitch as their nozzles.
+  const engine = build?.engine ?? null;
+  if (width > 0 && (engine === null || engine < 2)) {
+    const offset = engine === 0 ? 10.5 : engine === 1 ? 12 : variant === 'aegis' ? 33 : 23;
+    const outlet = engine !== null ? 42 : variant === 'falcon' ? 29 : variant === 'aegis' ? 32 : 36;
+    ctx.save();
+    ctx.scale(width / 94, width / 94);
+    ctx.scale(1, 1 - Math.abs(opts.pitch || 0) * 0.12);
+    ctx.transform(Math.cos(roll * 0.72), roll * 0.24, 0, 1, 0, 0);
+    const length = (plume / width) * (engine === 0 ? 38 : engine === 1 ? 78 : variant === 'aegis' ? 72 : 53);
+    const radius = variant === 'aegis' ? 5 : 3.3;
+    const jet = ctx.createLinearGradient(0, outlet, 0, outlet + length);
+    jet.addColorStop(0, '#f5ffff');
+    jet.addColorStop(0.22, (opts.overdrive ? '#ffba73' : accent) + 'ee');
+    jet.addColorStop(1, accent + '00');
+    ctx.fillStyle = jet;
+    for (const x of [-offset, offset]) {
+      ctx.beginPath();
+      ctx.moveTo(x - radius, outlet);
+      ctx.lineTo(x, outlet + length);
+      ctx.lineTo(x + radius, outlet);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
 
   // Soft additive engine bloom behind the plume
   {
@@ -932,19 +1084,10 @@ function paintShip(x, y, width, angle = 0, thrust = 1, variant = selectedRig, op
   if (opts.pitch) ctx.scale(1, 1 - Math.abs(opts.pitch) * 0.12);
 
   // Full 2.5D longitudinal roll with equipped livery skin (or modular Custom Ship!)
-  const drawVariant = variant === 'custom' ? encodeCustomShip(getActiveCustomBuild()) : variant;
+  const drawVariant = build || variant;
   drawBankedShip(ctx, drawVariant, roll, opts.tier || 1, accent, variant === 'custom' ? 'standard' : skinId);
 
-  // Muzzle flash
-  if (opts.muzzle > 0) {
-    ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
-    ctx.fillStyle = opts.overdrive ? 'rgba(255, 218, 138, 0.85)' : 'rgba(155, 243, 247, 0.8)';
-    ctx.beginPath();
-    ctx.ellipse(0, -54, 8 + opts.muzzle * 8, 13 + opts.muzzle * 12, 0, 0, TAU);
-    ctx.fill();
-    ctx.restore();
-  }
+
   ctx.restore();
 }
 
@@ -972,7 +1115,7 @@ function draw() {
   }
 
   // Seamless, razor-sharp multi-sector orbital backdrop (zero low-res seams)
-  drawSpaceBackdrop(ctx, w, h, travel, pan, intro ? 0 : sectorIndex, warpFactor);
+  drawSpaceBackdrop(ctx, w, h, intro ? travel : travel - sectorOrigin, pan, intro ? 0 : sectorIndex, warpFactor, intro);
 
   // Deep parallax starfield (batched by color to avoid ~120 CSS color parses per frame!)
   const speedStreak =
@@ -1000,7 +1143,7 @@ function draw() {
     }
     ctx.globalAlpha = Math.min(1, 0.2 + z * (0.56 + warpFactor * 0.35));
     const len = 0.7 + z * starMul;
-    const thick = warpThick ? 0.8 + z * 1.4 : 0.45 + z * 0.95;
+    const thick = warpThick ? 0.8 + z * 1.4 : 0.38 + z * 0.69;
     ctx.fillRect(x, y - len * warpShift, thick, len);
   }
 
@@ -1033,7 +1176,7 @@ function draw() {
   }
 
   ctx.globalAlpha = Math.max(0, 1 - warpFactor * 1.35);
-  if (ctx.globalAlpha > 0.01) drawPlanets(ctx, w, h, distance, pan, intro, intro ? 0 : sectorIndex);
+  if (ctx.globalAlpha > 0.01) drawPlanets(ctx, w, h, distance - sectorOrigin, pan, intro, intro ? 0 : sectorIndex);
   ctx.globalAlpha = 1;
 
   // Subtle distant orbital debris belt
@@ -1080,236 +1223,15 @@ function draw() {
   }
   ctx.globalAlpha = 1;
 
-  // Selected ship actively patrols across Main Menu space — and docks live in Ship Forge!
   if (intro || forgeActive || forgeBlend > 0.01) {
-    if (!introShip.ready && w && h) {
-      introShip.x = w * 0.72;
-      introShip.y = h * 0.24;
-      introShip.ready = true;
-    }
-    const accent = getRigAccent(selectedRig);
-    const desktopForge = w >= 860;
-    const baseSize = Math.min(w * (w < h ? 0.14 : 0.085), h * 0.125, 84);
-    const forgeSize = desktopForge ? Math.min(w * 0.16, h * 0.27, 174) : Math.min(w * 0.32, h * 0.19, 126);
-    const size = baseSize + (forgeSize - baseSize) * forgeBlend;
+    const pose = displayPose();
+    if (forgeBlend > 0.03) drawDock(pose);
 
-    // Sweeping wingtip contrails (fade gently as the ship settles into Forge holographic inspection dock)
-    const trailAlpha = clamp(1 - forgeBlend * 1.15, 0, 1);
-    if (trailAlpha > 0.02) {
-      for (const trail of introShip.trails) {
-        if (trail.length < 2) continue;
-        for (let i = 1; i < trail.length; i++) {
-          const a = i / trail.length;
-          ctx.strokeStyle = accent;
-          ctx.globalAlpha = a * 0.34 * trailAlpha;
-          ctx.lineWidth = 1 + a * 2.4;
-          ctx.beginPath();
-          ctx.moveTo(trail[i - 1].x, trail[i - 1].y);
-          ctx.lineTo(trail[i].x, trail[i].y);
-          ctx.stroke();
-        }
-      }
-      ctx.globalAlpha = 1;
-    }
+    if (pose.size > 0) paintDisplayShip(pose);
+    if (forgeDemoShots.length) drawFriendlyShots(forgeDemoShots, 1.4);
+    if (forgeBlend > 0.6) drawForgeLinks(pose);
 
-    // Live holographic Forge orbital reticle & scan rings around the docked ship
-    if (forgeBlend > 0.03) {
-      ctx.save();
-      ctx.translate(introShip.x, introShip.y);
-      const rOuter = size * 0.76 * (0.7 + 0.3 * forgeBlend);
-      const rInner = size * 0.56 * (0.7 + 0.3 * forgeBlend);
-
-      const halo = ctx.createRadialGradient(0, 0, size * 0.1, 0, 0, rOuter * 1.2);
-      halo.addColorStop(0, accent + '26');
-      halo.addColorStop(1, accent + '00');
-      ctx.globalAlpha = forgeBlend;
-      ctx.fillStyle = halo;
-      ctx.beginPath();
-      ctx.arc(0, 0, rOuter * 1.2, 0, TAU);
-      ctx.fill();
-
-      // Rotating outer blueprint ring
-      ctx.save();
-      ctx.rotate(introTime * 0.22);
-      ctx.strokeStyle = `rgba(121, 227, 213, ${0.3 * forgeBlend})`;
-      ctx.lineWidth = 1.2;
-      ctx.setLineDash([7, 6]);
-      ctx.beginPath();
-      ctx.arc(0, 0, rOuter, 0, TAU);
-      ctx.stroke();
-      ctx.restore();
-
-      // Inner calibration ring + subtle crosshairs
-      ctx.strokeStyle = `rgba(121, 227, 213, ${0.18 * forgeBlend})`;
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.arc(0, 0, rInner, 0, TAU);
-      ctx.moveTo(-rOuter * 1.08, 0);
-      ctx.lineTo(-rInner * 0.85, 0);
-      ctx.moveTo(rInner * 0.85, 0);
-      ctx.lineTo(rOuter * 1.08, 0);
-      ctx.moveTo(0, -rOuter * 1.08);
-      ctx.lineTo(0, -rInner * 0.85);
-      ctx.moveTo(0, rInner * 0.85);
-      ctx.lineTo(0, rOuter * 1.08);
-      ctx.stroke();
-      ctx.restore();
-    }
-
-    // Live Forge weapon test-fire projectiles shooting straight out of the docked ship!
-    if (forgeDemoShots.length > 0) {
-      for (const s of forgeDemoShots) {
-        ctx.save();
-        ctx.translate(s.x, s.y);
-        ctx.rotate(Math.atan2(s.vx, -s.vy));
-        if (s.homing) {
-          // Glowing thruster streak behind seeker missile
-          ctx.globalCompositeOperation = 'lighter';
-          const mg = ctx.createLinearGradient(0, 4, 0, 26);
-          mg.addColorStop(0, 'rgba(255, 210, 138, 0.85)');
-          mg.addColorStop(1, 'rgba(255, 160, 88, 0)');
-          ctx.fillStyle = mg;
-          ctx.fillRect(-2.2, 4, 4.4, 22);
-          ctx.globalCompositeOperation = 'source-over';
-          ctx.fillStyle = '#ffd18a';
-          ctx.beginPath();
-          ctx.moveTo(0, -10);
-          ctx.lineTo(4, 5);
-          ctx.lineTo(0, 2.5);
-          ctx.lineTo(-4, 5);
-          ctx.closePath();
-          ctx.fill();
-          ctx.fillStyle = '#fff9e6';
-          ctx.fillRect(-1.2, -7.5, 2.4, 7.5);
-        } else if (s.pierce > 0) {
-          ctx.globalAlpha = 0.92;
-          ctx.globalCompositeOperation = 'lighter';
-          ctx.fillStyle = 'rgba(255, 212, 112, 0.36)';
-          ctx.fillRect(-5.6, -18, 11.2, 36);
-          ctx.fillStyle = '#ffcb6b';
-          ctx.fillRect(-2.6, -15, 5.2, 30);
-          ctx.fillStyle = '#fffdf2';
-          ctx.fillRect(-1.2, -12, 2.4, 20);
-        } else {
-          ctx.globalAlpha = 0.9;
-          ctx.globalCompositeOperation = 'lighter';
-          const bw = s.heavy ? 5.4 : 2.8;
-          const bh = s.heavy ? 22 : 18;
-          ctx.fillStyle = s.heavy ? 'rgba(155, 233, 255, 0.36)' : 'rgba(121, 227, 213, 0.34)';
-          ctx.fillRect(-bw * 1.5, -bh * 0.55, bw * 3.0, bh * 1.15);
-          ctx.fillStyle = s.heavy ? '#9be9ff' : '#7ae2f2';
-          ctx.fillRect(-bw * 0.68, -bh * 0.5, bw * 1.36, bh);
-          ctx.fillStyle = '#fffaf0';
-          ctx.fillRect(-bw * 0.3, -bh * 0.42, bw * 0.6, bh * 0.54);
-        }
-        ctx.restore();
-      }
-      ctx.globalAlpha = 1;
-    }
-
-    paintShip(introShip.x, introShip.y, size, introShip.heading, forgeBlend > 0.5 ? 1.15 : 1.35, selectedRig, {
-      tier: getEffectiveRig(selectedRig).startWeapon,
-      roll: introShip.roll,
-      muzzle: introShip.muzzle,
-      recoil: introShip.recoil,
-    });
-
-    // Progressive glowing schematic leader lines radiating OUT FROM THE SHIP to visible callout cards (desktop & mobile!)
-    if (forgeBlend > 0.08 && forgeNodesEl) {
-      const cRect = canvas.getBoundingClientRect();
-      const sx = cRect.width ? w / cRect.width : 1;
-      const sy = cRect.height ? h / cRect.height : 1;
-      const slotOrder = ['nose', 'weapon', 'wings', 'engine'];
-      ctx.save();
-      for (let idx = 0; idx < slotOrder.length; idx++) {
-        const slotKey = slotOrder[idx];
-        const spec = FORGE_SLOTS[slotKey];
-        if (activeForgeSlot && slotKey !== activeForgeSlot) continue;
-        const nodeEl = forgeNodesEl.querySelector(`.forge-node[data-slot="${slotKey}"]`);
-        if (!spec || !nodeEl) continue;
-
-        const rawP = clamp((forgeBlend - 0.08 - idx * 0.055) / 0.56, 0, 1);
-        if (rawP <= 0) continue;
-        const p = 1 - Math.pow(1 - rawP, 3);
-
-        const isActive = slotKey === activeForgeSlot;
-        const nRect = nodeEl.getBoundingClientRect();
-        if (!nRect.width || !nRect.height) continue;
-        const x0 = introShip.x + spec.anchor[0] * size;
-        const y0 = introShip.y + spec.anchor[1] * size;
-
-        let x1, y1, x2, y2;
-        if (desktopForge) {
-          const isLeft = spec.side === 'left';
-          x2 = isLeft ? (nRect.right - cRect.left) * sx + 3 : (nRect.left - cRect.left) * sx - 3;
-          y2 = (nRect.top - cRect.top + nRect.height * 0.5) * sy;
-          const elbowStep = Math.min(62, Math.max(24, Math.abs(y2 - y0) * 0.72));
-          x1 = isLeft ? Math.max(x2 + 22, x0 - elbowStep - 24) : Math.min(x2 - 22, x0 + elbowStep + 24);
-          y1 = y2;
-        } else {
-          // Mobile radial layout: top row cards connect on their bottom edge; bottom row / active card on top edge!
-          const isTopCard = !isActive && (slotKey === 'nose' || slotKey === 'weapon');
-          const pinFrac = isActive ? 0.28 : slotKey === 'nose' || slotKey === 'wings' ? 0.62 : 0.38;
-          x2 = (nRect.left - cRect.left + nRect.width * pinFrac) * sx;
-          y2 = isTopCard
-            ? (nRect.bottom - cRect.top) * sy + 3
-            : (nRect.top - cRect.top) * sy - 3;
-          x1 = x2;
-          y1 = y0 + (y2 - y0) * 0.52;
-        }
-
-        const seg1 = Math.hypot(x1 - x0, y1 - y0);
-        const seg2 = Math.hypot(x2 - x1, y2 - y1);
-        const totalLen = seg1 + seg2;
-        const drawLen = totalLen * p;
-
-        ctx.save();
-        ctx.setLineDash(isActive ? [] : [5, 4]);
-        ctx.beginPath();
-        ctx.moveTo(x0, y0);
-        if (drawLen <= seg1) {
-          const t1 = seg1 > 0 ? drawLen / seg1 : 0;
-          ctx.lineTo(x0 + (x1 - x0) * t1, y0 + (y1 - y0) * t1);
-        } else {
-          ctx.lineTo(x1, y1);
-          const t2 = seg2 > 0 ? (drawLen - seg1) / seg2 : 1;
-          ctx.lineTo(x1 + (x2 - x1) * t2, y1 + (y2 - y1) * t2);
-        }
-        if (isActive) {
-          ctx.strokeStyle = `rgba(121, 227, 213, ${0.28 * rawP})`;
-          ctx.lineWidth = 6.2;
-          ctx.stroke();
-        }
-        ctx.strokeStyle = isActive ? `rgba(121, 227, 213, ${0.95 * rawP})` : `rgba(121, 227, 213, ${0.42 * rawP})`;
-        ctx.lineWidth = isActive ? 2.1 : 1.3;
-        ctx.stroke();
-        ctx.restore();
-
-        // Target reticle dot locked onto the actual part of the live ship!
-        ctx.beginPath();
-        ctx.arc(x0, y0, isActive ? 7.5 : 5, 0, TAU);
-        ctx.strokeStyle = isActive ? `rgba(255, 214, 107, ${0.88 * rawP})` : `rgba(121, 227, 213, ${0.4 * rawP})`;
-        ctx.lineWidth = 1.25;
-        ctx.stroke();
-
-        ctx.beginPath();
-        ctx.arc(x0, y0, isActive ? 3.6 : 2.7, 0, TAU);
-        ctx.fillStyle = isActive ? '#ffe18c' : '#0b1424';
-        ctx.fill();
-        ctx.strokeStyle = isActive ? '#fff7d6' : `rgba(121, 227, 213, ${0.8 * rawP})`;
-        ctx.lineWidth = 1.4;
-        ctx.stroke();
-
-        // Crisp square connector pin at the callout card edge once line arrives
-        if (p > 0.92) {
-          ctx.fillStyle = isActive ? '#79e3d5' : 'rgba(121, 227, 213, 0.62)';
-          ctx.fillRect(x2 - 2.5, y2 - 2.5, 5, 5);
-        }
-      }
-      ctx.restore();
-    }
-
-    if (intro) {
+    if (intro || forgeActive) {
       drawVignette(0.85);
       ctx.restore();
       return;
@@ -1774,101 +1696,20 @@ function draw() {
     ctx.restore();
   }
 
-  // PASS 1: Friendly projectiles (subtle translucency on high MK tiers so incoming enemy fire stays 100% readable!)
-  for (const s of shots) {
-    if (s.hostile) continue;
-    ctx.save();
-    ctx.translate(s.x, s.y);
-    ctx.rotate(Math.atan2(s.vx, -s.vy));
-
-    if (s.homing) {
-      ctx.save();
-      ctx.globalCompositeOperation = 'lighter';
-      ctx.globalAlpha = 0.6;
-      ctx.drawImage(fxGlow('#ffb45a'), -11, -12, 22, 30);
-      ctx.restore();
-      ctx.globalAlpha = 0.92;
-      ctx.fillStyle = '#ffd18a';
-      ctx.beginPath();
-      ctx.moveTo(0, -8);
-      ctx.lineTo(3.2, 4);
-      ctx.lineTo(0, 2);
-      ctx.lineTo(-3.2, 4);
-      ctx.closePath();
-      ctx.fill();
-      ctx.fillStyle = '#fff9e6';
-      ctx.fillRect(-1, -6, 2, 6);
-      ctx.restore();
-      continue;
-    }
-
-    if (s.reflected) {
-      ctx.globalCompositeOperation = 'lighter';
-      ctx.fillStyle = 'rgba(130, 245, 255, 0.45)';
-      ctx.beginPath();
-      ctx.arc(0, 0, 8.5, 0, TAU);
-      ctx.fill();
-      ctx.fillStyle = '#9bf3f7';
-      ctx.fillRect(-2.4, -10, 4.8, 20);
-      ctx.fillStyle = '#fffef4';
-      ctx.fillRect(-1.1, -8, 2.2, 13);
-      ctx.restore();
-      continue;
-    }
-
-    if (s.pierce > 0) {
-      ctx.globalAlpha = 0.86;
-      ctx.globalCompositeOperation = 'lighter';
-      ctx.drawImage(fxGlow('#ffc861'), -14, -22, 28, 44);
-      ctx.fillStyle = 'rgba(255, 212, 112, 0.34)';
-      ctx.fillRect(-4.6, -13, 9.2, 26);
-      ctx.fillStyle = '#ffcb6b';
-      ctx.fillRect(-2.2, -11, 4.4, 22);
-      ctx.fillStyle = '#fffdf2';
-      ctx.fillRect(-1, -9, 2, 14);
-      ctx.restore();
-      continue;
-    }
-
-    ctx.globalAlpha = weaponLevel >= 5 ? 0.68 : 0.8;
-    ctx.globalCompositeOperation = 'lighter';
-    const bw = s.heavy ? 4.2 : s.focused ? 2.5 : 2.0;
-    const bh = s.focused ? 21 : s.heavy ? 16 : 14;
-    const coreCol = s.overdrive ? '#ffcf7d' : s.focused ? '#96f6ff' : '#7ae2f2';
-    // Soft bloom + fading motion streak behind the bolt
-    ctx.drawImage(fxGlow(coreCol), -bw * 4, -bh * 0.95, bw * 8, bh * 2.1);
-    ctx.fillStyle = coreCol + '30';
-    ctx.fillRect(-bw * 0.45, bh * 0.45, bw * 0.9, bh * 1.1);
-    ctx.fillStyle = s.color || (s.focused ? '#99f7ff48' : '#6fddff3a');
-    ctx.fillRect(-bw * 1.5, -bh * 0.55, bw * 3.0, bh * 1.12);
-    ctx.fillStyle = coreCol;
-    ctx.fillRect(-bw * 0.68, -bh * 0.5, bw * 1.36, bh);
-    ctx.fillStyle = '#fffaf0';
-    ctx.fillRect(-bw * 0.3, -bh * 0.42, bw * 0.6, bh * 0.54);
-    ctx.restore();
-  }
-
   // Kestrel Signature Perk: Full-Screen Forward Orbital Rail-Beam during Nova!
   if (railBeamTime > 0 && hull > 0 && playerDying <= 0) {
     const pulse = 0.85 + 0.15 * Math.sin(time * 54);
     const fade = Math.min(1, railBeamTime / 0.25);
     const bw = 22 * pulse * fade;
+    const tip = playerPort('nose');
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
     ctx.fillStyle = `rgba(121, 227, 213, ${0.24 * fade})`;
-    ctx.fillRect(player.x - bw * 1.45, 0, bw * 2.9, player.y - 16);
+    ctx.fillRect(tip.x - bw * 1.45, 0, bw * 2.9, tip.y);
     ctx.fillStyle = `rgba(175, 250, 245, ${0.65 * fade})`;
-    ctx.fillRect(player.x - bw * 0.62, 0, bw * 1.24, player.y - 16);
+    ctx.fillRect(tip.x - bw * 0.62, 0, bw * 1.24, tip.y);
     ctx.fillStyle = `rgba(255, 253, 244, ${0.95 * fade})`;
-    ctx.fillRect(player.x - bw * 0.24, 0, bw * 0.48, player.y - 16);
-    // Muzzle flare
-    const g = ctx.createRadialGradient(player.x, player.y - 18, 2, player.x, player.y - 18, bw * 2.1);
-    g.addColorStop(0, `rgba(255, 254, 245, ${0.9 * fade})`);
-    g.addColorStop(1, 'rgba(121, 227, 213, 0)');
-    ctx.fillStyle = g;
-    ctx.beginPath();
-    ctx.arc(player.x, player.y - 18, bw * 2.1, 0, TAU);
-    ctx.fill();
+    ctx.fillRect(tip.x - bw * 0.24, 0, bw * 0.48, tip.y);
     ctx.restore();
   }
 
@@ -1933,7 +1774,7 @@ function draw() {
   const hideForTunnel = warp && warp.phase === 'tunnel';
   if (hull > 0 && !hideForTunnel && playerDying <= 0) {
     const accent = getRigAccent(selectedRig);
-    for (const trail of player.trails) {
+    if (!departurePose || time >= 0.46) for (const trail of player.trails) {
       if (trail.length < 2) continue;
       ctx.beginPath();
       for (let i = 0; i < trail.length; i++) {
@@ -1949,26 +1790,25 @@ function draw() {
     for (const g of player.ghosts) {
       ctx.save();
       ctx.globalAlpha = (g.life / 0.24) * 0.36;
-      paintShip(g.x, g.y, 41, 0, 1.4, selectedRig, { dashing: true, roll: g.bank });
+      paintShip(g.x, g.y, PLAYER_SIZE, 0, 1.4, selectedRig, { dashing: true, roll: g.bank });
       ctx.restore();
     }
 
-    // Player ship — nose always straight ahead like Chicken Invaders, subtle roll foreshortening
+    const pose = playerPose();
     ctx.globalAlpha = immune > 0 && player.dashTime <= 0 && !warp ? (Math.sin(time * 20) > 0 ? 0.55 : 0.88) : 1;
     paintShip(
-      player.x,
-      player.y,
-      41,
-      0,
+      pose.x,
+      pose.y,
+      pose.size,
+      pose.heading,
       warp && warp.phase === 'depart' ? 2.4 : clamp(0.78 - player.vy / 360, 0.28, 1.7),
       selectedRig,
       {
         dashing: player.dashTime > 0 || (warp && warp.phase === 'depart'),
         overdrive: overdriveTime > 0,
         tier: weaponLevel,
-        muzzle: player.muzzle,
         recoil: player.recoil,
-        roll: player.bank,
+        roll: pose.roll,
       },
     );
     ctx.globalAlpha = 1;
@@ -2110,12 +1950,15 @@ function draw() {
 
     if (immune > 0 && player.dashTime <= 0) {
       ctx.beginPath();
-      ctx.arc(player.x, player.y, 23, 0, TAU);
+      ctx.arc(pose.x, pose.y, pose.size * .56, 0, TAU);
       ctx.strokeStyle = '#9ff0f6';
       ctx.lineWidth = 1.2;
       ctx.stroke();
     }
   }
+
+  // The guns sit on top of the wings. Keep incoming fire above this layer.
+  drawFriendlyShots(shots);
 
   // Cinematic edge vignette (drawn under hostile fire so bullets stay fully readable)
   drawVignette(warp ? 0.6 : 1);
@@ -2272,6 +2115,9 @@ function draw() {
     ctx.fillStyle = s.flash > 0 ? '#ffffff' : s.color || '#ff7d52';
     ctx.beginPath();
     ctx.arc(0, 0, s.r + 0.6, 0, TAU);
+    ctx.strokeStyle = '#100b1c';
+    ctx.lineWidth = 2.2;
+    ctx.stroke();
     ctx.fill();
 
     ctx.fillStyle = '#fff7e0';
@@ -2319,31 +2165,25 @@ function draw() {
     const accent = banner.tone === 'warn' ? '#ff9368' : banner.tone === 'gold' ? '#ffe08a' : '#79e3d5';
     ctx.save();
     ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
-    const cy = h * 0.24;
+    const cy = h * (boss && banner.kicker === 'WARNING // FLAGSHIP' ? 0.45 : 0.24);
     const enter = 1 - Math.pow(1 - Math.min(1, p / 0.2), 3);
-    const lineW = w * enter;
+    const lineW = Math.min(500, w) * enter;
 
-    ctx.fillStyle = banner.tone === 'warn' ? 'rgba(32, 12, 18, 0.58)' : 'rgba(9, 15, 26, 0.42)';
-    ctx.fillRect(0, cy - 27 * enter, w, 54 * enter);
-    ctx.fillStyle = accent;
-    ctx.fillRect((w - lineW) / 2, cy - 27, lineW, 1.5);
-    ctx.fillRect((w - lineW) / 2, cy + 25.5, lineW, 1.5);
-    // Subtle light sweep across the bar
-    const sweepX = -120 + (w + 240) * Math.min(1, p / 0.55);
-    ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
-    ctx.globalAlpha *= 0.35;
-    ctx.drawImage(fxGlow(accent), sweepX - 110, cy - 30, 220, 60);
-    ctx.restore();
-
+    const strip = ctx.createLinearGradient((w - lineW) / 2, cy, (w + lineW) / 2, cy);
+    strip.addColorStop(0, '#07111f00');
+    strip.addColorStop(.35, '#07111fd9');
+    strip.addColorStop(.65, '#07111fd9');
+    strip.addColorStop(1, '#07111f00');
+    ctx.fillStyle = strip;
+    ctx.fillRect((w - lineW) / 2, cy - 28, lineW, 56);
     ctx.textAlign = 'center';
-    ctx.font = '700 10px ui-monospace, monospace';
+    ctx.font = '550 10px Flight, sans-serif';
     ctx.fillStyle = accent;
-    ctx.fillText(banner.kicker, w / 2, cy - 8 + (1 - enter) * 6);
+    ctx.fillText(banner.kicker, w / 2, cy - 8 + (1 - enter) * 6, w - 24);
 
     ctx.font = '800 22px Cabinet, sans-serif';
     ctx.fillStyle = '#faf1d6';
-    ctx.fillText(banner.headline, w / 2, cy + 14 + (1 - enter) * 10);
+    ctx.fillText(banner.headline, w / 2, cy + 14 + (1 - enter) * 10, Math.min(455, w - 24));
     ctx.restore();
   }
 
@@ -2568,18 +2408,19 @@ function triggerPhaseDash() {
   // Falcon / Ion Afterburner Signature Perk: Phase Dash triggers 0.6s Bullet-Time + fires a 4-missile micro-seeker burst!
   if (rig.perk === 'falcon') {
     bulletTime = Math.max(bulletTime, 0.6);
-    for (const ox of [-20, -9, 9, 20]) {
-      shots.push({
-        x: player.x + ox,
-        y: player.y,
-        r: 4.5,
-        vx: Math.sign(ox) * 165,
-        vy: -195,
-        dmg: 1.5,
-        hostile: false,
-        homing: true,
-        age: 0,
-      });
+    for (const side of [-1, 1]) {
+      for (const part of ['weapon', 'wings']) {
+        shots.push({
+          ...launchPoint(playerPort(part, side)),
+          r: 4.5,
+          vx: side * 165,
+          vy: -195,
+          dmg: 1.5,
+          hostile: false,
+          homing: true,
+          age: 0,
+        });
+      }
     }
     sound.effect('missile');
     popups.push({
@@ -2903,6 +2744,7 @@ function finishBossCollapse(b) {
   nextBossAtSpawn = spawnCount + 12;
   spawnIn = 1.4;
   // Kick off cinematic Lightspeed Sector Jump after brief loot-magnet grace period
+  loadWorld(sectorIndex + 1, draw);
   warp = {
     phase: 'collect',
     t: 0,
@@ -3256,6 +3098,7 @@ function setHudStyle(key, el, prop, val) {
 }
 
 function updateHud() {
+  setHudText('sectorName', sectorNameEl, getSectorName(sectorIndex));
   const dispScoreInt = Math.floor(displayScore);
   if (hudCache.score !== dispScoreInt) {
     hudCache.score = dispScoreInt;
@@ -3401,7 +3244,9 @@ function setMode(next) {
     clearTimeout(forgeDemoTimer);
     delete document.body.dataset.forge;
     delete forgeScreen?.dataset.activeSide;
-    forgeScreen?.setAttribute('aria-hidden', 'true');
+    forgeScreen.inert = true;
+    panel.inert = false;
+    forgeScreen.setAttribute('aria-hidden', 'true');
     if (location.hash === '#forge') {
       history.replaceState(null, '', location.pathname + location.search);
       forgePushedHistory = false;
@@ -3410,6 +3255,7 @@ function setMode(next) {
     canvas.focus({ preventScroll: true });
     frame = requestAnimationFrame(tick);
   } else if (next === 'intro') {
+    loadWorld(0, draw);
     sound.stop();
     sound.rewind();
     boss = null;
@@ -3504,13 +3350,16 @@ function completeContract() {
 }
 
 function launch() {
+  departurePose = (mode === 'intro' || forgeActive) && !reducedMotion.matches ? flybyPose(displayPose(), performance.now()) : null;
+  handoff = null;
+  loadWorld(0, draw);
   const rig = getEffectiveRig();
   time = 0;
   distance = 0;
+  sectorOrigin = 0;
   player.vx = player.vy = player.bank = 0;
   player.dashTime = 0;
   player.dashCd = 0;
-  player.muzzle = 0;
   player.recoil = 0;
   player.trails = [[], []];
   player.ghosts = [];
@@ -3769,10 +3618,10 @@ function firePlayerWeapons(focused) {
   const tierScale = 1 + (weaponLevel - 1) * 0.08;
   const dmgBoost = (focused ? 1.24 : 1) * (od ? 1.2 : 1) * (vb ? 1.2 : 1) * tierScale * getOverchargeMult();
 
-  function shoot(ox, oy, angle, speed, dmg, opts = {}) {
+  player.recoil = 2.4;
+  function shoot(part, side, angle, speed, dmg, opts = {}) {
     shots.push({
-      x: player.x + ox,
-      y: player.y + oy,
+      ...launchPoint(playerPort(part, side)),
       r: opts.heavy ? 5.2 : opts.pierce ? 4.8 : 4.0,
       vx: Math.sin(angle) * speed,
       vy: -Math.cos(angle) * speed,
@@ -3792,89 +3641,87 @@ function firePlayerWeapons(focused) {
     if (focused) {
       // Max 3 clean heavy plasma lances
       const outerPierce = weaponLevel >= 6 ? 1 : 0;
-      shoot(-8, -17, 0, 650, 1.35 * dmgBoost, { heavy: true, pierce: outerPierce });
-      shoot(8, -17, 0, 650, 1.35 * dmgBoost, { heavy: true, pierce: outerPierce });
+      shoot('weapon', -1, 0, 650, 1.35 * dmgBoost, { heavy: true, pierce: outerPierce });
+      shoot('weapon', 1, 0, 650, 1.35 * dmgBoost, { heavy: true, pierce: outerPierce });
       if (weaponLevel >= 3) {
-        shoot(0, -22, 0, 700, 1.3 * dmgBoost, { heavy: true, pierce: weaponLevel >= 5 ? 2 : 0 });
+        shoot('nose', 1, 0, 700, 1.3 * dmgBoost, { heavy: true, pierce: weaponLevel >= 5 ? 2 : 0 });
       }
     } else {
       // Max 5 clean plasma bolts (MK V–VII evolve outer/center bolts into piercing!)
-      shoot(0, -19, 0, 610, 1.25 * dmgBoost, { heavy: true, pierce: weaponLevel >= 7 ? 2 : 0 });
-      shoot(-13, -11, -0.14, 575, 1.0 * dmgBoost, { heavy: weaponLevel >= 3 });
-      shoot(13, -11, 0.14, 575, 1.0 * dmgBoost, { heavy: weaponLevel >= 3 });
+      shoot('nose', 1, 0, 610, 1.25 * dmgBoost, { heavy: true, pierce: weaponLevel >= 7 ? 2 : 0 });
+      shoot('weapon', -1, -0.14, 575, 1.0 * dmgBoost, { heavy: weaponLevel >= 3 });
+      shoot('weapon', 1, 0.14, 575, 1.0 * dmgBoost, { heavy: weaponLevel >= 3 });
       if (weaponLevel >= 2) {
         const wingPierce = weaponLevel >= 5 ? 1 : 0;
-        shoot(-19, -5, -0.28, 560, 0.9 * dmgBoost, { pierce: wingPierce });
-        shoot(19, -5, 0.28, 560, 0.9 * dmgBoost, { pierce: wingPierce });
+        shoot('outer', -1, -0.28, 560, 0.9 * dmgBoost, { pierce: wingPierce });
+        shoot('outer', 1, 0.28, 560, 0.9 * dmgBoost, { pierce: wingPierce });
       }
     }
   } else if (wKind === 'falcon') {
     if (focused) {
       // Max 3 razor-tight needle bolts
       const outerPierce = weaponLevel >= 5 ? 1 : 0;
-      shoot(-7, -17, 0, 720, 0.92 * dmgBoost, { pierce: outerPierce });
-      shoot(7, -17, 0, 720, 0.92 * dmgBoost, { pierce: outerPierce });
+      shoot('weapon', -1, 0, 720, 0.92 * dmgBoost, { pierce: outerPierce });
+      shoot('weapon', 1, 0, 720, 0.92 * dmgBoost, { pierce: outerPierce });
       if (weaponLevel >= 3) {
-        shoot(0, -22, 0, 760, 0.95 * dmgBoost, { pierce: weaponLevel >= 7 ? 2 : 0 });
+        shoot('nose', 1, 0, 760, 0.95 * dmgBoost, { pierce: weaponLevel >= 7 ? 2 : 0 });
       }
     } else {
       // Max 5 crisp bolts (outer evolve to piercing at MK V, center lance unlocks at MK VI)
-      shoot(-7, -16, -0.05, 675, 0.85 * dmgBoost);
-      shoot(7, -16, 0.05, 675, 0.85 * dmgBoost);
+      shoot('weapon', -1, -0.05, 675, 0.85 * dmgBoost);
+      shoot('weapon', 1, 0.05, 675, 0.85 * dmgBoost);
       if (weaponLevel >= 2) {
         const wingPierce = weaponLevel >= 5 ? 1 : 0;
-        shoot(-16, -8, -0.2, 645, 0.8 * dmgBoost, { pierce: wingPierce });
-        shoot(16, -8, 0.2, 645, 0.8 * dmgBoost, { pierce: wingPierce });
+        shoot('outer', -1, -0.2, 645, 0.8 * dmgBoost, { pierce: wingPierce });
+        shoot('outer', 1, 0.2, 645, 0.8 * dmgBoost, { pierce: wingPierce });
       }
       if (weaponLevel >= 6) {
-        shoot(0, -21, 0, 720, 1.0 * dmgBoost, { pierce: 2 });
+        shoot('nose', 1, 0, 720, 1.0 * dmgBoost, { pierce: 2 });
       }
     }
   } else if (wKind === 'pulse') {
     // Cool rapid twin/quad pulse cannons (low heat, smooth sustained DPS!)
     if (focused) {
       const p = weaponLevel >= 5 ? 1 : 0;
-      shoot(-6, -18, 0, 700, 0.88 * dmgBoost, { pierce: p });
-      shoot(6, -18, 0, 700, 0.88 * dmgBoost, { pierce: p });
+      shoot('weapon', -1, 0, 700, 0.88 * dmgBoost, { pierce: p });
+      shoot('weapon', 1, 0, 700, 0.88 * dmgBoost, { pierce: p });
       if (weaponLevel >= 4) {
-        shoot(0, -22, 0, 730, 0.86 * dmgBoost, { pierce: weaponLevel >= 6 ? 2 : 0 });
+        shoot('nose', 1, 0, 730, 0.86 * dmgBoost, { pierce: weaponLevel >= 6 ? 2 : 0 });
       }
     } else {
-      shoot(-9, -15, -0.04, 650, 0.84 * dmgBoost);
-      shoot(9, -15, 0.04, 650, 0.84 * dmgBoost);
+      shoot('weapon', -1, -0.04, 650, 0.84 * dmgBoost);
+      shoot('weapon', 1, 0.04, 650, 0.84 * dmgBoost);
       if (weaponLevel >= 2) {
-        shoot(-17, -8, -0.17, 620, 0.78 * dmgBoost, { pierce: weaponLevel >= 5 ? 1 : 0 });
-        shoot(17, -8, 0.17, 620, 0.78 * dmgBoost, { pierce: weaponLevel >= 5 ? 1 : 0 });
+        shoot('outer', -1, -0.17, 620, 0.78 * dmgBoost, { pierce: weaponLevel >= 5 ? 1 : 0 });
+        shoot('outer', 1, 0.17, 620, 0.78 * dmgBoost, { pierce: weaponLevel >= 5 ? 1 : 0 });
       }
     }
   } else {
     // Kestrel: crisp 2 -> 3 Focused Rail-Lance, 2 -> 5 Wide Pulse with evolved piercing tiers
     if (focused) {
       const outerPierce = weaponLevel >= 5 ? 1 : 0;
-      shoot(-7, -18, 0, 735, 1.05 * dmgBoost, { pierce: outerPierce });
-      shoot(7, -18, 0, 735, 1.05 * dmgBoost, { pierce: outerPierce });
+      shoot('weapon', -1, 0, 735, 1.05 * dmgBoost, { pierce: outerPierce });
+      shoot('weapon', 1, 0, 735, 1.05 * dmgBoost, { pierce: outerPierce });
       if (weaponLevel >= 3) {
-        shoot(0, -23, 0, 770, 1.1 * dmgBoost, { pierce: weaponLevel >= 6 ? 2 : 0 });
+        shoot('nose', 1, 0, 770, 1.1 * dmgBoost, { pierce: weaponLevel >= 6 ? 2 : 0 });
       }
     } else {
       if (weaponLevel === 1) {
-        shoot(-6, -16, -0.03, 625, 1.0 * dmgBoost);
-        shoot(6, -16, 0.03, 625, 1.0 * dmgBoost);
+        shoot('weapon', -1, -0.03, 625, 1.0 * dmgBoost);
+        shoot('weapon', 1, 0.03, 625, 1.0 * dmgBoost);
       } else {
-        shoot(0, -19, 0, 650, 1.0 * dmgBoost, { pierce: weaponLevel >= 6 ? 2 : 0 });
-        shoot(-12, -12, -0.12, 615, 0.9 * dmgBoost);
-        shoot(12, -12, 0.12, 615, 0.9 * dmgBoost);
+        shoot('nose', 1, 0, 650, 1.0 * dmgBoost, { pierce: weaponLevel >= 6 ? 2 : 0 });
+        shoot('weapon', -1, -0.12, 615, 0.9 * dmgBoost);
+        shoot('weapon', 1, 0.12, 615, 0.9 * dmgBoost);
         if (weaponLevel >= 3) {
           const wingPierce = weaponLevel >= 5 ? 1 : 0;
-          shoot(-19, -5, -0.25, 600, 0.88 * dmgBoost, { pierce: wingPierce });
-          shoot(19, -5, 0.25, 600, 0.88 * dmgBoost, { pierce: wingPierce });
+          shoot('outer', -1, -0.25, 600, 0.88 * dmgBoost, { pierce: wingPierce });
+          shoot('outer', 1, 0.25, 600, 0.88 * dmgBoost, { pierce: wingPierce });
         }
       }
     }
   }
 
-  player.muzzle = 0.08;
-  player.recoil = 2.4;
   sound.effect(focused ? 'focusFire' : 'fire');
   const rf = rapidFireTime > 0;
   nextShot = rig.fireRate * (od ? 0.74 : vb ? 0.8 : 1) * (rf ? 0.67 : 1);
@@ -4018,7 +3865,6 @@ function update(dt) {
   nextShot -= dt;
   missileTimer -= dt;
   player.dashCd = Math.max(0, player.dashCd - dt);
-  player.muzzle = Math.max(0, player.muzzle - dt);
   player.recoil *= Math.exp(-dt * 26);
 
   if (overdriveTime > 0) {
@@ -4364,6 +4210,7 @@ function update(dt) {
       if (!warp.switched && warp.t >= dur * 0.48) {
         warp.switched = true;
         sectorIndex = warp.nextSector;
+        sectorOrigin = distance;
         sound.setSector(sectorIndex);
         pickups = [];
         // Recharge permanent Armory Aegis Orbs & Emergency Phase Shield on every new sector!
@@ -4567,12 +4414,11 @@ function update(dt) {
   if (isFiring && hasMissiles && missileTimer <= 0 && visibleEnemies) {
     const tripleSalvo = isSeekerRig && weaponLevel >= 6;
     const interval = isSeekerRig ? (weaponLevel >= 5 ? 0.82 : 0.98) : weaponLevel >= 6 ? 1.05 : 1.28;
-    const launchers = tripleSalvo ? [-17, 0, 17] : [-15, 15];
-    for (const ox of launchers) {
-      const side = Math.sign(ox);
+    const launchers = tripleSalvo ? [-1, 0, 1] : [-1, 1];
+    const port = isSeekerRig ? 'weapon' : weaponLevel >= 4 ? 'seeker' : 'outer';
+    for (const side of launchers) {
       shots.push({
-        x: player.x + ox,
-        y: player.y + (ox === 0 ? -12 : 2),
+        ...launchPoint(playerPort(side === 0 ? 'nose' : port, side)),
         r: 4.2,
         vx: side * 135,
         vy: -175,
@@ -5112,6 +4958,7 @@ function update(dt) {
     }
     s.x += s.vx * stepDt;
     s.y += s.vy * stepDt;
+    if (s.launchY != null && s.launchY - s.y > 34) s.launchY = null;
 
     // Prism Ricochet Augment: bounce friendly shots cleanly off left/right walls once!
     if (!s.hostile && s.bouncesLeft > 0) {
@@ -5671,98 +5518,283 @@ function update(dt) {
   updateHud();
 }
 
+// Read the physical space between the cards. CSS owns the layout, including
+// the narrow screen tray. The drawing, connectors, clicks and preview use one pose.
+function forgeDock() {
+  const rect = forgeSpace.getBoundingClientRect();
+  const scale = w / canvas.clientWidth;
+  return {
+    x: (rect.left + rect.width / 2) * scale,
+    y: (rect.top + rect.height * 0.47) * scale,
+    size: Math.min(rect.width * 0.55, rect.height * (rect.height < 190 ? 0.61 : 0.55), 390) * scale,
+  };
+}
+
+function displayPose() {
+  const t = reducedMotion.matches ? 0 : introTime;
+  const p = forgeBlend;
+  const dock = p > 0 || forgeActive ? forgeDock() : patrol;
+  return {
+    x: patrol.x + (dock.x - patrol.x) * p,
+    y: patrol.y + (dock.y - patrol.y) * p + Math.sin(t * 1.5) * patrol.size * 0.035 * (1 - p),
+    size: patrol.size + (dock.size - patrol.size) * p,
+    heading: (0.57 + 0.045 * Math.sin(t * 0.65)) * (1 - p),
+    roll: Math.sin(t * 1.05) * (0.24 - p * 0.18),
+    recoil: introShip.recoil,
+    variant: selectedRig === 'custom' ? getActiveCustomBuild() : selectedRig,
+  };
+}
+
+// Paths are relative to the resting pose so the same flyby works on a phone.
+let handoff = null;
+function flybyPose(rest, now) {
+  if (!handoff) return rest;
+  const t = clamp((now - handoff.start - 145) / 650, 0, 1);
+  const k = (1 - t) ** 3;
+  const bank = Math.sin(Math.PI * t) * (1 - t);
+  const compact = w < h && patrol.x < w * .6;
+  return {
+    ...rest,
+    x: rest.x - (compact ? w * .84 : w * .2) * k + rest.size * bank * .04,
+    y: rest.y + (compact ? rest.size * .76 : h * .89) * k - rest.size * bank * .13,
+    size: rest.size * (1 - .42 * k + .06 * bank),
+    roll: rest.roll - bank * .96,
+    heading: rest.heading + (compact ? .72 * k : -.2 * k) + bank * .27,
+    thrust: 1.75 + k * 2.7,
+  };
+}
+
+function switchShip() {
+  if (reducedMotion.matches || !displayedShip || forgeActive || !patrol.size) return;
+  const now = performance.now();
+  if (!handoff || now - handoff.start > 325) {
+    handoff = { start: now, ship: displayedShip, pose: flybyPose(displayPose(), now) };
+  }
+}
+
+function flyAway(now, paint) {
+  const t = clamp((now - handoff.start) / 495, 0, 1);
+  if (t === 1) return;
+  const { ship, pose } = handoff;
+  const distance = t * t * (h + pose.size * 1.7);
+  const angle = pose.heading + .24 * t;
+  paint(ship, {
+    ...pose,
+    x: pose.x + Math.sin(angle) * distance,
+    y: pose.y - Math.cos(angle) * distance,
+    size: pose.size * (1 - .48 * t * t),
+    heading: angle,
+    roll: pose.roll + .48 * Math.sin(t * Math.PI),
+    thrust: 1.75 + 4.2 * Math.sin(t * Math.PI),
+  });
+}
+
+// A short assembly sweep reveals the new plates without moving the ship off its pins.
+let displayedShip;
+let outgoingShip;
+let swapStarted = 0;
+function paintDisplayShip(pose) {
+  const variant = pose.variant;
+  const key = typeof variant === 'string' ? variant : encodeCustomShip(variant);
+  const now = performance.now();
+  if (displayedShip?.key !== key) {
+    outgoingShip = reducedMotion.matches || handoff ? null : displayedShip;
+    displayedShip = { key, variant };
+    swapStarted = now;
+  }
+  const progress = reducedMotion.matches ? 1 : Math.min(1, (now - swapStarted) / 330);
+  if (progress >= 1) outgoingShip = null;
+  const paint = (ship, at = pose) => {
+    const custom = typeof ship.variant === 'object';
+    const rig = custom ? 'custom' : ship.variant;
+    paintShip(at.x, at.y, at.size, at.heading, at.thrust ?? (1.75 - forgeBlend), rig, {
+      build: custom ? ship.variant : null,
+      tier: forgeActive ? 1 : getEffectiveRig(rig).startWeapon,
+      roll: at.roll,
+      recoil: at.recoil,
+    });
+  };
+  if (handoff) {
+    if (now - handoff.start < 795 && !reducedMotion.matches) {
+      flyAway(now, paint);
+      paint(displayedShip, flybyPose(pose, now));
+      return;
+    }
+    handoff = null;
+  }
+  if (!outgoingShip) return paint(displayedShip);
+  const y = pose.y + pose.size * (progress * 1.8 - .7);
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(0, y, w, h);
+  ctx.clip();
+  paint(outgoingShip);
+  ctx.restore();
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(0, 0, w, y);
+  ctx.clip();
+  paint(displayedShip);
+  ctx.restore();
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.globalAlpha = Math.sin(progress * Math.PI) * .85;
+  const width = pose.size * 1.3;
+  const beam = ctx.createLinearGradient(pose.x - width / 2, y, pose.x + width / 2, y);
+  beam.addColorStop(0, '#8fffea00');
+  beam.addColorStop(.5, '#dbfffa');
+  beam.addColorStop(1, '#8fffea00');
+  ctx.fillStyle = beam;
+  ctx.fillRect(pose.x - width / 2, y - .7, width, 1.4);
+  ctx.drawImage(fxGlow('#7ee9ed'), pose.x - width / 2, y - 12, width, 24);
+  ctx.restore();
+}
+
+function drawDock(pose) {
+  const r = pose.size * 0.76;
+  if (!r) return;
+  ctx.save();
+  ctx.globalAlpha = forgeBlend;
+  const veil = ctx.createLinearGradient(0, 0, 0, h);
+  veil.addColorStop(0, '#030916ae');
+  veil.addColorStop(.48, '#03112042');
+  veil.addColorStop(1, '#030915cf');
+  ctx.fillStyle = veil;
+  ctx.fillRect(0, 0, w, h);
+  ctx.restore();
+  ctx.save();
+  ctx.translate(pose.x, pose.y);
+  ctx.globalAlpha = forgeBlend;
+  ctx.drawImage(fxGlow('#397997'), -r * 1.5, -r * 1.5, 3 * r, 3 * r);
+  ctx.lineWidth = 0.8;
+  for (const radius of [r * 0.78, r, r * 1.08]) {
+    ctx.strokeStyle = radius === r ? '#a3eaff60' : '#a3eaff24';
+    ctx.beginPath();
+    ctx.arc(0, 0, radius, 0, TAU);
+    ctx.stroke();
+  }
+  ctx.strokeStyle = '#c6f6ff77';
+  ctx.beginPath();
+  for (let i = 0; i < 96; i++) {
+    const length = i % 8 === 0 ? 0.065 : 0.019;
+    ctx.moveTo(0, -r);
+    ctx.lineTo(0, -r * (1 - length));
+    ctx.rotate(TAU / 96);
+  }
+  ctx.stroke();
+  const rotation = reducedMotion.matches ? 0 : introTime * .085;
+  ctx.rotate(-rotation);
+  ctx.strokeStyle = '#9acee462';
+  ctx.lineWidth = Math.max(.8, r * .012);
+  ctx.setLineDash([r * .052, r * .042]);
+  ctx.beginPath();
+  ctx.arc(0, 0, r * 1.055, 0, TAU);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.rotate(rotation * 2.4);
+  ctx.strokeStyle = '#80f6e2ac';
+  ctx.lineWidth = 1.7;
+  for (let i = 0; i < 4; i++) {
+    ctx.rotate(Math.PI / 2);
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 1.08, -0.18, 0.18);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function forgeAnchor(pose, slot, side = slot === 'wings' ? -1 : 1) {
+  const point = projectPort(pose, slot, side);
+  // Pin the panel behind the opening, leaving the stream of fire unobstructed.
+  if (slot === 'weapon' || slot === 'nose') point.y += pose.size * 0.12;
+  return point;
+}
+
+function drawForgeLinks(pose) {
+  const scale = w / canvas.clientWidth;
+  const stacked = getComputedStyle(forgeNodesEl).getPropertyValue('--stacked').trim() === '1';
+  const t = reducedMotion.matches ? 0 : introTime;
+  const reveal = clamp((forgeBlend - 0.6) * 2.5, 0, 1);
+  for (const [slot, spec] of Object.entries(FORGE_SLOTS)) {
+    const box = spec.node.getBoundingClientRect();
+    if (!box.width || !box.height) continue;
+    const left = spec.side === 'left';
+    const above = slot === 'nose' || slot === 'weapon';
+    const selected = slot === activeForgeSlot || spec.wrap.matches(':hover, :focus-within');
+    const target = selected ? 1 : 0;
+    const blend = reducedMotion.matches ? 1 : 1 - Math.exp(-12 * (t - (spec.lastTime ?? t)));
+    spec.lastTime = t;
+    const strength = spec.strength = (spec.strength || 0) * (1 - blend) + target * blend;
+    const start = forgeAnchor(pose, slot);
+    if (outgoingShip && typeof outgoingShip.variant === 'object') {
+      const old = forgeAnchor({ ...pose, variant: outgoingShip.variant }, slot);
+      const mix = (1 - clamp((performance.now() - swapStarted) / 300, 0, 1)) ** 2;
+      start.x += (old.x - start.x) * mix;
+      start.y += (old.y - start.y) * mix;
+    }
+    const x = (stacked ? box.left + box.width * (left ? 0.64 : 0.36) : left ? box.right : box.left) * scale;
+    const y = (stacked ? above ? box.bottom : box.top : box.top + box.height * 0.5) * scale;
+    const dx = start.x - x;
+    const dy = start.y - y;
+    const cut = Math.min(Math.abs(dx) * 0.74, Math.abs(dy) * (stacked ? 0.68 : 1));
+    const color = `rgb(${125 + strength * 130},${232 - strength * 22},${226 - strength * 98})`;
+    ctx.save();
+    ctx.globalAlpha = reveal * (0.82 + 0.18 * strength);
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    if (stacked) {
+      ctx.lineTo(x, y + (dy - Math.sign(dy) * cut) / 2);
+      ctx.lineTo(x + Math.sign(dx) * cut, y + (dy + Math.sign(dy) * cut) / 2);
+      ctx.lineTo(x + Math.sign(dx) * cut, start.y);
+    } else {
+      const elbow = x + (dx - Math.sign(dx) * cut) * 0.68;
+      ctx.lineTo(elbow, y);
+      ctx.lineTo(elbow + Math.sign(dx) * cut, start.y);
+    }
+    ctx.lineTo(start.x, start.y);
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = '#040c1aac';
+    ctx.lineWidth = scale * 3.7;
+    ctx.stroke();
+    ctx.setLineDash([scale * (stacked ? 5 : 8), scale * (stacked ? 5 : 7)]);
+    ctx.lineDashOffset = -t * 24 * scale;
+    ctx.strokeStyle = color;
+    ctx.lineWidth = scale * (1.55 + 0.65 * strength);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.arc(x, y, 2.6 * scale, 0, TAU);
+    ctx.fill();
+    ctx.translate(start.x, start.y);
+    const radius = Math.min(6 * scale, pose.size * 0.042) * (1 + strength * .35);
+    ctx.beginPath();
+    ctx.arc(0, 0, radius, 0, TAU);
+    ctx.fillStyle = '#061327';
+    ctx.fill();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(0, 0, radius * .44, 0, TAU);
+    ctx.fillStyle = color;
+    ctx.fill();
+    if (strength > 0.01) {
+      ctx.globalAlpha *= strength * .62;
+      ctx.beginPath();
+      ctx.arc(0, 0, radius * (1.6 + .14 * Math.sin(t * 4)), 0, TAU);
+      ctx.lineWidth = scale;
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+}
+
 function updateIntroFlight(dt) {
   introTime += dt;
-  const portrait = w < h;
-  const desktopForge = w >= 860;
-  if (!introShip.ready && w && h) {
-    introShip.x = w * 0.74;
-    introShip.y = h * (portrait ? 0.16 : 0.22);
-    introShip.ready = true;
-  }
+  const target = forgeActive ? 1 : 0;
+  forgeBlend += (target - forgeBlend) * (1 - Math.exp(-dt * 10));
+  if (Math.abs(target - forgeBlend) < 0.002) forgeBlend = target;
 
-  // Smoothly blend between orbital patrol (0) and centered Forge inspection dock (1)
-  const targetBlend = forgeActive ? 1 : 0;
-  forgeBlend += (targetBlend - forgeBlend) * (1 - Math.exp(-dt * 5.2));
-  if (Math.abs(targetBlend - forgeBlend) < 0.002) forgeBlend = targetBlend;
-
-  // Calm autonomous outer orbit vs Forge inspection dock (slides dynamically opposite active drawer!)
-  const orbitA = introTime * 0.44;
-  const orbitX = w * (0.5 + Math.cos(orbitA) * (portrait ? 0.35 : 0.39));
-  const orbitY = portrait
-    ? h * (0.17 + Math.sin(orbitA * 2) * 0.055)
-    : h * (0.2 + Math.sin(orbitA * 2) * 0.08);
-  const activeSide = activeForgeSlot ? FORGE_SLOTS[activeForgeSlot]?.side : null;
-  const dockX = desktopForge
-    ? w * (activeSide === 'left' ? 0.68 : activeSide === 'right' ? 0.32 : 0.5)
-    : w * 0.5;
-  let dockY = h * 0.48 + Math.sin(introTime * 1.9) * 4.5;
-  if (!desktopForge) {
-    // Dynamically center the live ship inside the exact open space between the mobile HUD & callout cards!
-    let centerY = h * 0.5;
-    if (forgeNodesEl) {
-      const cRect = canvas.getBoundingClientRect();
-      const sy = cRect.height ? h / cRect.height : 1;
-      const stageRect = forgeNodesEl.getBoundingClientRect();
-      if (activeForgeSlot) {
-        const activeWrap = forgeNodesEl.querySelector(`.forge-slot-wrap[data-slot="${activeForgeSlot}"]`);
-        const aRect = activeWrap ? activeWrap.getBoundingClientRect() : null;
-        if (aRect && aRect.height > 0 && stageRect.height > 0) {
-          centerY = ((stageRect.top + aRect.top) * 0.5 - cRect.top) * sy;
-        } else {
-          centerY = h * 0.34;
-        }
-      } else {
-        const topEl = forgeNodesEl.querySelector('.forge-slot-wrap[data-slot="nose"]');
-        const botEl = forgeNodesEl.querySelector('.forge-slot-wrap[data-slot="wings"]');
-        const tRect = topEl ? topEl.getBoundingClientRect() : null;
-        const bRect = botEl ? botEl.getBoundingClientRect() : null;
-        if (tRect && bRect && tRect.height > 0 && bRect.height > 0) {
-          centerY = ((tRect.bottom + bRect.top) * 0.5 - cRect.top) * sy;
-        }
-      }
-    }
-    dockY = clamp(centerY, h * 0.24, h * 0.62) + Math.sin(introTime * 1.9) * 3;
-  }
-
-  const targetX = forgeActive ? dockX : orbitX;
-  const targetY = forgeActive ? dockY : orbitY;
-
-  const dx = targetX - introShip.x;
-  const dy = targetY - introShip.y;
-  const maxSpd = forgeActive ? 620 : 240;
-  const pull = forgeActive ? 5.6 : 2.0;
-  const desiredVx = clamp(dx * pull, -maxSpd, maxSpd);
-  const desiredVy = clamp(dy * pull, -maxSpd, maxSpd);
-  const prevVx = introShip.vx;
-  introShip.vx += (desiredVx - introShip.vx) * (1 - Math.exp(-dt * (forgeActive ? 7.5 : 3.0)));
-  introShip.vy += (desiredVy - introShip.vy) * (1 - Math.exp(-dt * (forgeActive ? 7.5 : 3.0)));
-  introShip.x = clamp(introShip.x + introShip.vx * dt, 24, w - 24);
-  introShip.y = clamp(introShip.y + introShip.vy * dt, 30, h - 46);
-
-  const spd = Math.hypot(introShip.vx, introShip.vy);
-  const distToDock = Math.hypot(dx, dy);
-  if (forgeActive && (forgeBlend > 0.35 || distToDock < 110)) {
-    // Keep nose smoothly upright while gracefully banking sideways as ship slides left/right!
-    let diff = 0 - introShip.heading;
-    while (diff > Math.PI) diff -= TAU;
-    while (diff < -Math.PI) diff += TAU;
-    introShip.heading += diff * (1 - Math.exp(-dt * 11));
-    const slideBank = clamp(introShip.vx * 0.0018, -0.55, 0.55);
-    const inspectRoll = reducedMotion.matches ? 0 : Math.sin(introTime * 1.45) * 0.2 + slideBank;
-    introShip.roll += (inspectRoll - introShip.roll) * (1 - Math.exp(-dt * 7.5));
-  } else if (spd > 14) {
-    const targetHeading = Math.atan2(introShip.vx, -introShip.vy);
-    let diff = targetHeading - introShip.heading;
-    while (diff > Math.PI) diff -= TAU;
-    while (diff < -Math.PI) diff += TAU;
-    introShip.heading += diff * (1 - Math.exp(-dt * 6.5));
-    const turnRoll = clamp(diff * 1.7 + (introShip.vx - prevVx) * 0.015, -0.92, 0.92);
-    introShip.roll += (turnRoll - introShip.roll) * (1 - Math.exp(-dt * 6.5));
-  }
-
-  // Decay test-fire muzzle flash & recoil, and advance live Forge weapon demo shots
-  if (introShip.muzzle > 0) introShip.muzzle = Math.max(0, introShip.muzzle - dt * 1.1);
   if (introShip.recoil > 0) introShip.recoil = Math.max(0, introShip.recoil - dt * 28);
   if (forgeDemoShots.length > 0) {
     for (const s of forgeDemoShots) {
@@ -5780,18 +5812,6 @@ function updateIntroFlight(dt) {
     forgeDemoShots = forgeDemoShots.filter((s) => s.life > 0 && s.y > -60 && s.x > -60 && s.x < w + 60);
   }
 
-  // Record wingtip contrails behind the flying ship
-  const cos = Math.cos(introShip.heading);
-  const sin = Math.sin(introShip.heading);
-  const span = Math.min(w * (portrait ? 0.14 : 0.085), h * 0.125, 84) * 0.33 * Math.cos(introShip.roll * 0.72);
-  for (let i = 0; i < 2; i++) {
-    const s = i === 0 ? -1 : 1;
-    const wx = introShip.x + cos * (s * span) - sin * 14;
-    const wy = introShip.y + sin * (s * span) + cos * 14;
-    const trail = introShip.trails[i];
-    trail.push({ x: wx, y: wy });
-    if (trail.length > 26) trail.shift();
-  }
 }
 
 function updateOverDrift(dt) {
@@ -5879,7 +5899,8 @@ function renderShipPreviews() {
     const skinId = rigKey === 'custom' ? 'standard' : meta.equippedSkin[rigKey] || 'standard';
     c.clearRect(0, 0, thumb.width, thumb.height);
     c.save();
-    c.translate(56, 56);
+    c.scale(thumb.width / 112, thumb.height / 112);
+    c.translate(56, 60);
     const glow = c.createRadialGradient(0, 6, 4, 0, 6, 44);
     glow.addColorStop(0, accent + '36');
     glow.addColorStop(1, accent + '00');
@@ -5887,7 +5908,7 @@ function renderShipPreviews() {
     c.beginPath();
     c.arc(0, 6, 44, 0, TAU);
     c.fill();
-    c.scale(0.84, 0.84);
+    c.scale(0.95, 0.95);
     drawInterceptor(c, drawKey, skinId);
     c.restore();
   }
@@ -5909,6 +5930,8 @@ renderShipPreviews();
 for (const btn of document.querySelectorAll('.rig-option')) {
   btn.addEventListener('click', () => {
     const nextRig = btn.dataset.rig;
+    if (selectedRig === nextRig) return;
+    switchShip();
     selectedRig = nextRig;
     hangarRig = selectedRig;
     sound.uiShip(selectedRig === 'custom' ? 'kestrel' : selectedRig);
@@ -5917,7 +5940,6 @@ for (const btn of document.querySelectorAll('.rig-option')) {
     } catch {}
     syncRigButtons();
     syncMetaUi();
-    introShip.trails = [[], []];
     draw();
   });
 }
@@ -6065,13 +6087,12 @@ canvas.addEventListener('pointerdown', (e) => {
     if (bounds.width && bounds.height) {
       const cx = ((e.clientX - bounds.left) * w) / bounds.width;
       const cy = ((e.clientY - bounds.top) * h) / bounds.height;
-      const size = w >= 860 ? Math.min(w * 0.16, h * 0.27, 174) : Math.min(w * 0.3, 108);
-      if (Math.hypot(cx - introShip.x, cy - introShip.y) <= size * 0.9) {
+      const pose = displayPose();
+      if (Math.hypot(cx - pose.x, cy - pose.y) <= pose.size * 0.69) {
         let nearest = 'nose';
         let bestD = Infinity;
-        for (const [slotKey, spec] of Object.entries(FORGE_SLOTS)) {
-          const ax = introShip.x + spec.anchor[0] * size;
-          const ay = introShip.y + spec.anchor[1] * size;
+        for (const slotKey of Object.keys(FORGE_SLOTS)) {
+          const { x: ax, y: ay } = forgeAnchor(pose, slotKey, cx < pose.x ? -1 : 1);
           const d = Math.hypot(cx - ax, cy - ay);
           if (d < bestD) {
             bestD = d;
@@ -6198,9 +6219,15 @@ new ResizeObserver(() => resize(false)).observe(canvas);
 function startIntro() {
   cancelAnimationFrame(frame);
   lastTime = 0;
+  layoutPatrol();
   if (!document.hidden && !reducedMotion.matches) frame = requestAnimationFrame(tick);
+  else if (!document.hidden) draw();
 }
 reducedMotion.addEventListener('change', () => {
+  if (reducedMotion.matches) {
+    outgoingShip = null;
+    forgeBlend = forgeActive ? 1 : 0;
+  }
   if (mode === 'intro') startIntro();
 });
 
@@ -6211,13 +6238,9 @@ const manual = document.querySelector('#manual');
 const hangar = document.querySelector('#hangar');
 const forgeScreen = document.querySelector('#forge-screen');
 const forgeNodesEl = document.querySelector('#forge-nodes');
+const forgeSpace = document.querySelector('#forge-space');
 const forgeBackBtn = document.querySelector('#forge-back');
-const forgePaintsEl = document.querySelector('#forge-paints');
-const forgeCodeVal = document.querySelector('#forge-code-val');
 const forgeCopyBtn = document.querySelector('#forge-copy-btn');
-const forgePwrText = document.querySelector('#forge-pwr-text');
-const forgePwrBars = document.querySelector('#forge-pwr-bars');
-const forgeStatsEl = document.querySelector('#forge-stats');
 const forgeImportForm = document.querySelector('#forge-import-form');
 const forgeImportInput = document.querySelector('#forge-import-input');
 const forgeEquipBtn = document.querySelector('#forge-equip');
@@ -7065,33 +7088,6 @@ function renderUpgrades() {
   refundBtn.textContent = `Refund ${getBaseRig(hangarRig).name} (${totalSpent.toLocaleString()} coins)`;
 }
 
-// --- LIVE CENTERED EXPLODED-VIEW SHIP FORGE (SHIP IN CENTER + 4 RADIAL CALLOUTS AROUND IT!) ---
-const FORGE_STAT_ICONS = {
-  speed:
-    '<svg class="forge-stat-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 17 11 12 5 7"/><path d="M12 17 18 12 12 7"/><path d="M19 15.5 22 12 19 8.5" opacity="0.55"/></svg>',
-  fire:
-    '<svg class="forge-stat-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.95" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="6.5"/><circle cx="12" cy="12" r="1.8" fill="currentColor" stroke="none"/><path d="M12 2.5v3.2M12 18.3v3.2M2.5 12h3.2M18.3 12h3.2"/></svg>',
-  cool:
-    '<svg class="forge-stat-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2.5v19M3.8 7.25l16.4 9.5M20.2 7.25l-16.4 9.5"/><path d="M9.6 4.8 12 7l2.4-2.2M9.6 19.2 12 17l2.4 2.2M4.8 10.6 7.6 9.5 6.4 6.7M19.2 13.4 16.4 14.5 17.6 17.3M17.6 6.7 16.4 9.5 19.2 10.6M6.4 17.3 7.6 14.5 4.8 13.4"/></svg>',
-};
-
-const FORGE_PART_ICONS = {
-  nose:
-    '<svg viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2.5 21 12.5 19.5 23.5 14 25.5 8.5 23.5 7 12.5Z" fill="currentColor" fill-opacity="0.12"/><path d="M14 8.5 16.8 13.5 14 18.2 11.2 13.5Z" fill="currentColor" fill-opacity="0.45"/><path d="M10.2 20.5h7.6" opacity="0.65"/></svg>',
-  wings:
-    '<svg viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 5.5 16.5 11v10.5L14 23l-2.5-1.5V11Z" opacity="0.55"/><path d="M11.5 11.5 2.5 18.5 3.5 22.5 11.5 19.5Z" fill="currentColor" fill-opacity="0.18"/><path d="M16.5 11.5 25.5 18.5 24.5 22.5 16.5 19.5Z" fill="currentColor" fill-opacity="0.18"/><path d="M6.2 8.2a11.5 11.5 0 0 1 15.6 0" stroke-dasharray="2.5 2.5" opacity="0.78"/></svg>',
-  weapon:
-    '<svg viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6.5" y="7.5" width="4.2" height="14.5" rx="1" fill="currentColor" fill-opacity="0.16"/><rect x="17.3" y="7.5" width="4.2" height="14.5" rx="1" fill="currentColor" fill-opacity="0.16"/><path d="M10.7 15.5h6.6M8.6 3.2v2.4M19.4 3.2v2.4"/><path d="M14 9.5v4M12 11.5h4" opacity="0.72"/></svg>',
-  engine:
-    '<svg viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.5 4.5h9l1.8 7.5-2.3 3.5h-8L7.7 12Z" fill="currentColor" fill-opacity="0.15"/><circle cx="14" cy="10" r="2.2" fill="currentColor" fill-opacity="0.45"/><path d="M10.8 18.2 14 25.2l3.2-7" fill="currentColor" fill-opacity="0.28"/><path d="M14 18.2v3.6" opacity="0.85"/></svg>',
-};
-
-const FORGE_SLOTS = {
-  nose: { label: 'Nose / Hull', full: 'Nose / Hull Frame', items: CUSTOM_PARTS.nose, cols: 'cols-3', anchor: [0, -0.44], side: 'left', icon: FORGE_PART_ICONS.nose },
-  wings: { label: 'Wings / Shield', full: 'Wings / Shield Array', items: CUSTOM_PARTS.wings, cols: '', anchor: [-0.37, 0.14], side: 'left', icon: FORGE_PART_ICONS.wings },
-  weapon: { label: 'Weapon System', full: 'Primary Weapon System', items: CUSTOM_PARTS.weapon, cols: '', anchor: [0.24, -0.13], side: 'right', icon: FORGE_PART_ICONS.weapon },
-  engine: { label: 'Engine / Perk', full: 'Engine Core / Perk', items: CUSTOM_PARTS.engine, cols: '', anchor: [0, 0.36], side: 'right', icon: FORGE_PART_ICONS.engine },
-};
 let activeForgeSlot = null;
 
 let pendingForgeExitAction = null;
@@ -7138,210 +7134,53 @@ function requestCloseSlot() {
 }
 
 function renderForge() {
-  const b = getActiveCustomBuild();
-  const stats = computeCustomStats(b);
-  const pwr = stats.power;
-  const freePwr = CUSTOM_MAX_POWER - pwr;
-  const shareCode = formatShareCode(b);
-  const dirty = hasForgeChanges();
-
-  forgeCodeVal.textContent = shareCode;
-  forgePwrText.textContent = `${pwr} / ${CUSTOM_MAX_POWER} PWR`;
-  forgePwrText.classList.toggle('is-max', pwr >= CUSTOM_MAX_POWER);
-
-  forgePwrBars.innerHTML = '';
-  for (let i = 0; i < CUSTOM_MAX_POWER; i++) {
-    const seg = document.createElement('i');
-    if (i < pwr) {
-      seg.classList.add('on');
-      if (i >= CUSTOM_MAX_POWER - 2) seg.classList.add('hot');
-    }
-    forgePwrBars.append(seg);
-  }
-
-  forgeStatsEl.innerHTML = '';
-
-  // In-game style HULL + SHIELD vitals gauge with smooth fill & deplete animations!
-  const vitalsChip = document.createElement('div');
-  vitalsChip.className = 'forge-vitals-chip';
-  const maxHullPips = 4;
-  const maxShieldPips = 4;
-  const pH = prevForgeHull === null ? stats.hull : prevForgeHull;
-  const pS = prevForgeShields === null ? stats.shields : prevForgeShields;
-  let hullPipsHtml = '';
-  for (let i = 0; i < maxHullPips; i++) {
-    const isSpent = i >= stats.hull;
-    const fillAnim = !isSpent && i >= pH;
-    const drainAnim = isSpent && i < pH;
-    const cls = `hull-pip${isSpent ? ' spent' : ''}${fillAnim ? ' is-filling' : drainAnim ? ' is-draining' : ''}`;
-    const delay = fillAnim ? (i - pH) * 60 : drainAnim ? (pH - 1 - i) * 60 : 0;
-    hullPipsHtml += `<i class="${cls}"${delay ? ` style="--pip-delay:${delay}ms"` : ''}></i>`;
-  }
-  let shieldPipsHtml = '';
-  for (let i = 0; i < maxShieldPips; i++) {
-    const isSpent = i >= stats.shields;
-    const fillAnim = !isSpent && i >= pS;
-    const drainAnim = isSpent && i < pS;
-    const cls = `shield-pip${isSpent ? ' spent' : ''}${fillAnim ? ' is-filling' : drainAnim ? ' is-draining' : ''}`;
-    const delay = fillAnim ? (i - pS) * 60 : drainAnim ? (pS - 1 - i) * 60 : 0;
-    shieldPipsHtml += `<i class="${cls}"${delay ? ` style="--pip-delay:${delay}ms"` : ''}></i>`;
-  }
-  prevForgeHull = stats.hull;
-  prevForgeShields = stats.shields;
-  vitalsChip.innerHTML =
-    `<div class="forge-vitals-head"><span class="hull-stat">HULL <b>${stats.hull}</b></span><span class="shield-stat">SHIELD <b>${stats.shields}</b></span></div>` +
-    `<div class="forge-vitals-bars" aria-label="${stats.hull} hull, ${stats.shields} shield">${hullPipsHtml}<span class="vitals-sep" aria-hidden="true"></span>${shieldPipsHtml}</div>`;
-  forgeStatsEl.append(vitalsChip);
-
-  const statChips = [
-    { label: 'SPEED', val: `${stats.speed}`, cls: 'speed', icon: FORGE_STAT_ICONS.speed },
-    { label: 'FIRE', val: `${(1 / stats.fireRate).toFixed(1)}/s`, cls: 'gold', icon: FORGE_STAT_ICONS.fire },
-    { label: 'COOL', val: `${Math.round((1 / stats.heatMult) * 100)}%`, cls: 'cool', icon: FORGE_STAT_ICONS.cool },
-  ];
-  for (const s of statChips) {
-    const chip = document.createElement('div');
-    chip.className = `forge-stat-chip ${s.cls}`.trim();
-    chip.innerHTML = `<span class="forge-stat-icon-wrap">${s.icon}</span><span class="forge-stat-text"><small>${s.label}</small><b>${s.val}</b></span>`;
-    forgeStatsEl.append(chip);
-  }
-
-  // Tell CSS which side is expanded so ship shifts opposite & opposite cards glide away!
-  const activeSide = activeForgeSlot ? FORGE_SLOTS[activeForgeSlot]?.side || '' : '';
-  if (activeSide) forgeScreen.dataset.activeSide = activeSide;
-  else delete forgeScreen.dataset.activeSide;
-
-  // Update the 4 surrounding callout nodes; when one is selected, hide its sibling & place X above + red APPLY below!
-  for (const [slotKey, spec] of Object.entries(FORGE_SLOTS)) {
-    const wrap = forgeNodesEl.querySelector(`.forge-slot-wrap[data-slot="${slotKey}"]`);
-    const node = forgeNodesEl.querySelector(`.forge-node[data-slot="${slotKey}"]`);
-    const picker = forgeNodesEl.querySelector(`.forge-inline-picker[data-picker="${slotKey}"]`);
-    if (!wrap || !node || !picker) continue;
-    const part = spec.items[b[slotKey]] || spec.items[0];
-    const isSelected = slotKey === activeForgeSlot;
-    wrap.dataset.state = !activeForgeSlot ? 'idle' : isSelected ? 'active' : 'hidden';
-
-    wrap.querySelector('.forge-slot-topbar')?.remove();
-
-    node.setAttribute('aria-pressed', String(isSelected));
-    node.innerHTML =
-      `<span class="forge-node-left">` +
-        `<span class="forge-node-head"><span class="forge-node-kicker">${spec.label}</span><span class="forge-pwr-tag">${part.pwr} PWR</span></span>` +
-        `<strong>${part.name}</strong>` +
-        `<small>${part.desc}</small>` +
-      `</span>` +
-      `<span class="forge-node-right">` +
-        `<span class="forge-node-icon" aria-hidden="true">${spec.icon}</span>` +
-        `${isSelected ? '' : '<span class="forge-node-edit">EDIT</span>'}` +
-      `</span>`;
-
-    if (!isSelected) {
-      picker.hidden = true;
-      picker.innerHTML = '';
-      continue;
-    }
-
-    const topbar = document.createElement('div');
-    topbar.className = 'forge-slot-topbar';
-    const closeBtn = document.createElement('button');
-    closeBtn.type = 'button';
-    closeBtn.className = 'forge-slot-close';
-    closeBtn.setAttribute('aria-label', 'Close module picker');
-    closeBtn.innerHTML = '<span aria-hidden="true">×</span> CLOSE';
-    closeBtn.addEventListener('click', () => requestCloseSlot());
-    topbar.append(closeBtn);
-    wrap.prepend(topbar);
-
-    picker.hidden = false;
-    picker.innerHTML = '';
-
-    const head = document.createElement('div');
-    head.className = 'forge-tray-head';
-    head.innerHTML = `<span>Select Module</span><b>${freePwr > 0 ? `${freePwr} PWR FREE` : 'MAX REACTOR'}</b>`;
-
-    const grid = document.createElement('div');
-    grid.className = `forge-options ${spec.cols}`.trim();
-    for (const opt of spec.items) {
-      const selected = b[slotKey] === opt.id;
-      const nextPwr = pwr - part.pwr + opt.pwr;
-      const overBudget = !selected && nextPwr > CUSTOM_MAX_POWER;
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'forge-opt' + (overBudget ? ' over-budget' : '');
-      btn.setAttribute('aria-pressed', String(selected));
-      btn.disabled = overBudget;
-      btn.dataset.partKey = slotKey;
-      btn.dataset.partId = String(opt.id);
-      btn.innerHTML = `<span class="forge-opt-top"><strong>${opt.name}</strong><span class="forge-pwr-tag">${opt.pwr} PWR</span></span><small>${opt.desc}</small>`;
-      btn.addEventListener('click', () => {
-        if (overBudget) return;
-        if (selected) {
-          if (slotKey === 'weapon') fireForgeWeaponDemo(opt.kind);
-          return;
-        }
-        forgeDraft = { ...b, [slotKey]: opt.id };
-        if (slotKey === 'weapon') {
-          fireForgeWeaponDemo(opt.kind);
-        } else {
-          sound.uiClick();
-        }
-        forgeStatusEl.textContent = '';
-        forgeStatusEl.classList.remove('is-error');
-        renderForge();
-        draw();
-      });
-      grid.append(btn);
-    }
-
-    picker.append(head, grid);
-
-    // Vivid red APPLY button right beneath the module options when changed!
-    if (dirty) {
-      const actions = document.createElement('div');
-      actions.className = 'forge-picker-actions';
-      const applyBtn = document.createElement('button');
-      applyBtn.type = 'button';
-      applyBtn.id = 'forge-apply';
-      applyBtn.className = 'forge-apply-btn';
-      applyBtn.textContent = 'APPLY';
-      applyBtn.addEventListener('click', () => {
-        applyForgeDraft();
-        activeForgeSlot = null;
-        forgeStatusEl.textContent = `Applied ${formatShareCode(meta.customBuild)}!`;
-        forgeStatusEl.classList.remove('is-error');
-        renderForge();
-        draw();
-      });
-      actions.append(applyBtn);
-      picker.append(actions);
-    }
-  }
-
-  // Paint swatches in the bottom dock (0 PWR — applies immediately!)
-  forgePaintsEl.innerHTML = '';
-  for (const p of CUSTOM_PARTS.paint) {
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'forge-paint-chip';
-    btn.title = `${p.name} Paint (0 PWR)`;
-    btn.setAttribute('aria-label', `${p.name} paint`);
-    btn.setAttribute('aria-pressed', String(b.paint === p.id));
-    btn.dataset.partKey = 'paint';
-    btn.dataset.partId = String(p.id);
-    btn.innerHTML = `<i style="background:${p.swatch[0]}"></i><i style="background:${p.swatch[1]}"></i><i style="background:${p.swatch[2]}"></i>`;
-    btn.addEventListener('click', () => {
-      if (b.paint === p.id) return;
-      meta.customBuild = { ...meta.customBuild, paint: p.id };
-      if (forgeDraft) forgeDraft.paint = p.id;
-      saveMeta();
-      sound.uiClick();
-      renderForge();
-      syncRigButtons();
-      renderShipPreviews();
-      draw();
-    });
-    forgePaintsEl.append(btn);
-  }
+  clearTimeout(forgeDemoTimer);
+  forgeDemoShots = [];
+  introShip.recoil = 0;
+  updateForgeUI(getActiveCustomBuild(), activeForgeSlot, hasForgeChanges());
 }
+
+forgeScreen.addEventListener('click', (event) => {
+  const btn = event.target.closest('button');
+  if (!btn || !forgeActive) return;
+  const key = btn.dataset.partKey;
+  const id = Number(btn.dataset.partId);
+  const build = getActiveCustomBuild();
+  if (btn.matches('.forge-test')) {
+    fireForgeWeaponDemo(CUSTOM_PARTS.weapon[build.weapon].kind);
+    return;
+  }
+  if (btn.matches('.forge-apply-btn')) {
+    const node = FORGE_SLOTS[activeForgeSlot].node;
+    applyForgeDraft();
+    activeForgeSlot = null;
+    showForgeStatus('Applied');
+    node.focus({preventScroll: true});
+  } else if (key === 'paint') {
+    if (build.paint === id) return;
+    meta.customBuild = { ...meta.customBuild, paint: id };
+    forgeDraft = { ...build, paint: id };
+    saveMeta();
+    sound.uiClick();
+    syncRigButtons();
+    renderShipPreviews();
+  } else if (key) {
+    if (build[key] === id) {
+      if (key === 'weapon') fireForgeWeaponDemo(CUSTOM_PARTS.weapon[id].kind);
+      return;
+    }
+    forgeDraft = { ...build, [key]: id };
+    showForgeStatus('');
+    if (key !== 'weapon') sound.uiInstall(key, id);
+  } else return;
+  renderForge();
+  draw();
+  if (key === 'weapon') {
+    const preview = () => fireForgeWeaponDemo(CUSTOM_PARTS.weapon[id].kind);
+    if (reducedMotion.matches) preview();
+    else forgeDemoTimer = setTimeout(preview, 330);
+  }
+});
 
 for (const node of forgeNodesEl.querySelectorAll('.forge-node')) {
   node.addEventListener('click', () => {
@@ -7358,59 +7197,69 @@ for (const node of forgeNodesEl.querySelectorAll('.forge-node')) {
 }
 
 function fireForgeWeaponDemo(kind) {
-  if (!forgeActive) return;
+  if (!forgeActive || activeForgeSlot !== 'weapon') return;
   clearTimeout(forgeDemoTimer);
-  const desktopForge = w >= 860;
-  const size = desktopForge ? Math.min(w * 0.16, h * 0.27, 174) : Math.min(w * 0.3, 108);
-  const sc = size / 94;
-  const ox0 = introShip.x;
-  const oy0 = introShip.y;
-
-  const emit = (ox, oy, angle, speed, opts = {}) => {
-    forgeDemoShots.push({
-      x: ox0 + ox * sc,
-      y: oy0 + oy * sc,
-      vx: Math.sin(angle) * speed,
-      vy: -Math.cos(angle) * speed,
-      life: 1.4,
-      age: 0,
-      ...opts,
-    });
-  };
-
-  introShip.muzzle = 0.14;
-  introShip.recoil = kind === 'aegis' ? 6.5 : 4.2;
+  forgeDemoShots = [];
   sound.uiWeaponPreview(kind);
+  const volley = () => {
+    if (!forgeActive || activeForgeSlot !== 'weapon') return;
+    introShip.recoil = kind === 'aegis' ? 3.2 : 1.6;
+    const pose = displayPose();
+    function emit(part, side, angle, speed, opts = {}) {
+      const a = pose.heading + angle;
+      forgeDemoShots.push({
+        ...launchPoint(projectPort(pose, part, side)),
+        vx: Math.sin(a) * speed, vy: -Math.cos(a) * speed,
+        life: 1.4, age: 0, ...opts,
+      });
+    }
+    if (kind === 'aegis') emit('nose', 0, 0, 620, { heavy: true });
+    for (const side of [-1, 1]) {
+      if (kind === 'falcon') {
+        emit('weapon', side, side * 0.04, 680);
+        emit('weapon', side, side * 0.82, 270, { homing: true, side });
+      } else if (kind === 'aegis') {
+        emit('weapon', side, side * 0.15, 585, { heavy: true });
+      } else if (kind === 'pulse') {
+        emit('weapon', side, side * 0.03, 650);
+      } else {
+        emit('weapon', side, side * 0.03, 710, { pierce: 1 });
+      }
+    }
+    if (reducedMotion.matches) {
+      // A short, static pulse at the actual ports, even with idle animation off.
+      draw();
+      forgeDemoTimer = setTimeout(() => {
+        forgeDemoShots = [];
+        introShip.recoil = 0;
+        draw();
+      }, 160);
+    }
+  };
+  volley();
+  if (kind === 'pulse' && !reducedMotion.matches) forgeDemoTimer = setTimeout(volley, 115);
+}
 
-  if (kind === 'aegis') {
-    emit(0, -48, 0, 620, { heavy: true });
-    emit(-24, -26, -0.15, 585, { heavy: true });
-    emit(24, -26, 0.15, 585, { heavy: true });
-  } else if (kind === 'falcon') {
-    emit(-14, -44, -0.04, 680);
-    emit(14, -44, 0.04, 680);
-    emit(-28, -10, -0.82, 270, { homing: true, side: -1 });
-    emit(28, -10, 0.82, 270, { homing: true, side: 1 });
-  } else if (kind === 'pulse') {
-    emit(-16, -42, -0.03, 660);
-    emit(16, -42, 0.03, 660);
-    forgeDemoTimer = setTimeout(() => {
-      if (!forgeActive) return;
-      introShip.muzzle = 0.12;
-      introShip.recoil = 3.2;
-      forgeDemoShots.push(
-        { x: introShip.x - 16 * sc, y: introShip.y - 42 * sc, vx: -20, vy: -660, life: 1.4, age: 0 },
-        { x: introShip.x + 16 * sc, y: introShip.y - 42 * sc, vx: 20, vy: -660, life: 1.4, age: 0 },
-      );
-    }, 115);
-  } else {
-    emit(0, -52, 0, 790, { pierce: 2 });
-    emit(-22, -32, -0.09, 690, { pierce: 1 });
-    emit(22, -32, 0.09, 690, { pierce: 1 });
+let statusTimer;
+function showForgeStatus(text, error = false) {
+  clearTimeout(statusTimer);
+  forgeStatusEl.textContent = text;
+  forgeStatusEl.classList.toggle('is-error', error);
+  if (!text) return;
+  if (!reducedMotion.matches) {
+    forgeStatusEl.animate([{opacity: 0, translate: '0 5px'}, {opacity: 1, translate: '0 0'}], {duration: 220, easing: 'ease-out'});
   }
+  statusTimer = setTimeout(() => {
+    if (reducedMotion.matches) forgeStatusEl.textContent = '';
+    else {
+      forgeStatusEl.animate([{opacity: 1}, {opacity: 0}], 230);
+      statusTimer = setTimeout(() => { forgeStatusEl.textContent = ''; }, 225);
+    }
+  }, error ? 3500 : 1500);
 }
 
 function openForge(opts = {}) {
+  handoff = null;
   selectedRig = 'custom';
   hangarRig = 'custom';
   activeForgeSlot = null;
@@ -7426,8 +7275,9 @@ function openForge(opts = {}) {
   if (reducedMotion.matches) forgeBlend = 1;
   document.body.dataset.forge = 'true';
   forgeScreen.setAttribute('aria-hidden', 'false');
-  forgeStatusEl.textContent = '';
-  forgeStatusEl.classList.remove('is-error');
+  panel.inert = true;
+  forgeScreen.inert = false;
+  showForgeStatus('');
   forgeImportInput.value = '';
   if (!opts.fromPopstate && location.hash !== '#forge') {
     try {
@@ -7449,13 +7299,16 @@ function closeForge(opts = {}) {
   forgeActive = false;
   activeForgeSlot = null;
   forgeDraft = null;
-  prevForgeHull = null;
-  prevForgeShields = null;
   forgeDemoShots = [];
   clearTimeout(forgeDemoTimer);
-  if (reducedMotion.matches) forgeBlend = 0;
+  if (reducedMotion.matches) {
+    forgeBlend = 0;
+    introShip.recoil = 0;
+  }
   delete document.body.dataset.forge;
-  delete forgeScreen.dataset.activeSide;
+  updateForgeUI(meta.customBuild, null, false);
+  forgeScreen.inert = true;
+  panel.inert = false;
   forgeScreen.setAttribute('aria-hidden', 'true');
   syncRigButtons();
   renderShipPreviews();
@@ -7515,8 +7368,7 @@ unsavedApplyBtn?.addEventListener('click', () => {
   if (unsavedDialog.open) unsavedDialog.close();
   if (actionKind === 'slot') {
     activeForgeSlot = null;
-    forgeStatusEl.textContent = `Applied ${formatShareCode(meta.customBuild)}!`;
-    forgeStatusEl.classList.remove('is-error');
+    showForgeStatus(`Applied ${formatShareCode(meta.customBuild)}!`);
     renderForge();
     draw();
   } else {
@@ -7545,11 +7397,10 @@ unsavedCancelBtn?.addEventListener('click', () => {
   closeTopLayer(unsavedDialog);
 });
 
-forgeCopyBtn?.addEventListener('click', () => {
+forgeCopyBtn?.addEventListener('click', async () => {
   const code = formatShareCode(getActiveCustomBuild());
-  copyBuildCode(code, forgeCopyBtn);
-  forgeStatusEl.textContent = `Copied ${code} — share it with friends to import your ship!`;
-  forgeStatusEl.classList.remove('is-error');
+  const ok = await copyBuildCode(code);
+  showForgeStatus(ok ? 'Copied' : code, !ok);
 });
 
 forgeImportForm?.addEventListener('submit', (e) => {
@@ -7557,18 +7408,15 @@ forgeImportForm?.addEventListener('submit', (e) => {
   const parsed = parseCustomCode(forgeImportInput.value);
   if (!parsed) {
     sound.uiClose();
-    forgeStatusEl.textContent = 'Invalid code or exceeds 10 PWR limit (example: LO-11200).';
-    forgeStatusEl.classList.add('is-error');
+    showForgeStatus('Invalid code or over the 10 PWR limit.', true);
     return;
   }
   meta.customBuild = parsed;
   forgeDraft = { ...parsed };
   saveMeta();
   sound.uiBuy();
-  const code = formatShareCode(parsed);
   forgeImportInput.value = '';
-  forgeStatusEl.textContent = `Loaded & applied blueprint ${code} (${computeCustomPower(parsed)} / ${CUSTOM_MAX_POWER} PWR)!`;
-  forgeStatusEl.classList.remove('is-error');
+  showForgeStatus('Loaded');
   renderForge();
   syncRigButtons();
   renderShipPreviews();
@@ -7648,7 +7496,7 @@ for (const preview of manual.querySelectorAll('[data-craft]')) {
 }
 
 // Instant launch into live orbital canvas — zero artificial delay!
-loadPlanets(true, draw);
+loadWorld(0, draw);
 resize();
 startIntro();
 if (location.hash === '#forge') openForge({ fromPopstate: true });

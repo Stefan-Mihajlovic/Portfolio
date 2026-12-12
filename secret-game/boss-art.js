@@ -12,7 +12,12 @@ function armorGrad(ctx, pal, x0, y0, x1, y1, flash) {
   if (flash > 0) return '#fff3da';
   const g = ctx.createLinearGradient(x0, y0, x1, y1);
   g.addColorStop(0, pal.highlight || pal.light);
-  g.addColorStop(0.32, pal.armor);
+  g.addColorStop(0.22, pal.armor);
+  g.addColorStop(0.33, pal.highlight);
+  g.addColorStop(0.35, pal.armor);
+  g.addColorStop(0.59, pal.secondary);
+  g.addColorStop(0.61, pal.armor);
+  g.addColorStop(0.89, pal.trim);
   g.addColorStop(1, pal.secondary);
   return g;
 }
@@ -28,6 +33,19 @@ function drawPolygon(ctx, pts, fill, stroke = INK, lineWidth = 2.6) {
   if (fill) {
     ctx.fillStyle = fill;
     ctx.fill();
+    if (fill instanceof CanvasGradient && stroke) {
+      // Keep the bevel inside each armor panel, including the swept wing tips.
+      ctx.save();
+      ctx.clip();
+      ctx.lineJoin = 'round';
+      ctx.lineWidth = lineWidth + 5;
+      ctx.strokeStyle = '#050a1b55';
+      ctx.stroke();
+      ctx.lineWidth = lineWidth + 2;
+      ctx.strokeStyle = '#e1f6ff80';
+      ctx.stroke();
+      ctx.restore();
+    }
   }
   if (stroke && lineWidth > 0) {
     ctx.strokeStyle = stroke;
@@ -80,12 +98,22 @@ function drawReactorCore(ctx, x, y, r, color, charging, age, exposed, enraged, s
   ctx.save();
   ctx.translate(x, y);
 
+  // Backlit aperture housing. Fixed ticks stay still as the central iris turns.
+  ctx.save();
+  ctx.strokeStyle = coreCol + '9c';
+  ctx.lineWidth = 1.1;
+  ctx.setLineDash([r * 0.24, r * 0.32]);
+  ctx.beginPath();
+  ctx.ellipse(0, 0, r * 1.39, r * (style === 'slit' ? 0.86 : 1.39), 0, 0, TAU);
+  ctx.stroke();
+  ctx.restore();
+
   // Ambient plasma bloom
   ctx.save();
   ctx.globalCompositeOperation = 'lighter';
   const g = ctx.createRadialGradient(0, 0, 1, 0, 0, r * (1.85 + charging * 0.95));
   g.addColorStop(0, coreCol);
-  g.addColorStop(0.45, coreCol + '66');
+  g.addColorStop(0.52, coreCol + '83');
   g.addColorStop(1, 'rgba(0,0,0,0)');
   ctx.fillStyle = g;
   ctx.beginPath();
@@ -344,7 +372,14 @@ export function drawChassisBody(ctx, b, charging) {
   const { armor, secondary, trim, light } = pal;
   const flash = b.flash > 0;
   const bodyGrad = armorGrad(ctx, pal, -42, -38, 42, 42, b.flash);
-  const secFill = flash ? '#ffe8bf' : secondary;
+  const secFill = flash ? '#ffe8bf' : ctx.createLinearGradient(0, -28, 0, 26);
+  if (!flash) {
+    secFill.addColorStop(0, armor);
+    secFill.addColorStop(0.38, secondary);
+    secFill.addColorStop(0.4, trim);
+    secFill.addColorStop(0.72, secondary);
+    secFill.addColorStop(1, trim);
+  }
   const trimFill = flash ? '#ffd9a3' : trim;
   const paperCut = flash ? '#ffffff' : 'rgba(244, 238, 226, 0.72)';
   const thrusterBoost = b.dive ? 1.75 : b.isFinalPhase ? 1.32 : 1;
@@ -1532,7 +1567,7 @@ export function drawChassisBody(ctx, b, charging) {
 function drawSubsystem(ctx, p, b) {
   const { armor, secondary, trim, light } = b.palette;
   const flash = p.flash > 0;
-  const baseFill = flash ? '#fff6de' : armor;
+  const baseFill = armorGrad(ctx, b.palette, -12, -10, 10, 14, p.flash);
   const secFill = flash ? '#ffe8bf' : secondary;
   const aim = p.aimAngle || 0;
 

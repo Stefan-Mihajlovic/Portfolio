@@ -101,105 +101,125 @@ export function getSkinAccent(skinId, fallback) {
   return getSkin(skinId).accent || fallback;
 }
 
-// --- PLAYER SHIPS (Reworked high-craft ink-and-enamel aerospace hulls; canopy separated for crisp 2.5D roll) ---
+// Each outer panel is drawn once, then reflected around the fuselage.
+// Keep both halves in a single path for the preview, hangar and flight renderer.
+function wings(spec) {
+  const reflection = new DOMMatrix().scale(-1, 1);
+  return plates(spec).map(([paint, panel]) => {
+    const pair = new Path2D(panel);
+    pair.addPath(panel, reflection);
+    return [paint, pair];
+  });
+}
 
-const kestrelHull = plates([
-  [
-    ink,
-    'M0 -54 Q6 -49 10 -26 L16 -8 22 -2 25 -22 30 -20 32 7 49 25 49 36 31 32 28 42 18 40 15 28 9 28 7 45 -7 45 -9 28 -15 28 -18 40 -28 42 -31 32 -49 36 -49 25 -32 7 -30 -20 -25 -22 -22 -2 -16 -8 -10 -26 Q-6 -49 0 -54Z',
-  ],
-  // Swept delta wings + layered bevel plates
-  [steel, 'M-7 -18 -16 2 -46 26 -46 33 -19 26 -7 16Z M7 -18 16 2 46 26 46 33 19 26 7 16Z'],
-  [paper, 'M-9 -12 -14 3 -44 27 -27 21 -10 11Z M9 -12 14 3 44 27 27 21 10 11Z'],
-  [shadow, 'M-44 32 -19 21 -10 14 -13 24Z M44 32 19 21 10 14 13 24Z'],
-  [vermilion, 'M-40 23 -35 19 -30 18 -36 25 -43 29Z M40 23 35 19 30 18 36 25 43 29Z'],
-  [teal, 'M-46 26 -42 25 -42 30 -46 31Z M46 26 42 25 42 30 46 31Z'],
-  // Twin dorsal stabilizer nacelles & forward intake pylons
-  [
-    steel,
-    'M-26 -19 -21 2 -17 16 -19 37 -26 39 -28 28 -30 15Z M26 -19 21 2 17 16 19 37 26 39 28 28 30 15Z',
-  ],
-  [paper, 'M-26 -17 -23 5 -25 27 -28 19Z M26 -17 23 5 25 27 28 19Z'],
-  [ink, 'M-27 28 -19 26 -19 34 -27 36Z M27 28 19 26 19 34 27 36Z'],
-  [teal, 'M-26 33 -20 32 -20 36 -26 37Z M26 33 20 32 20 36 26 37Z'],
-  // Sculpted central fuselage with recessed side vents & crisp ceramic highlights
-  [steel, 'M0 -51 Q6 -42 10 -20 L14 9 7 33 6 42 -6 42 -7 33 -14 9 -10 -20 Q-6 -42 0 -51Z'],
-  [paper, 'M0 -49 -2 -18 -8 2 -7 15 -11 8 -8 -19 Q-5 -40 0 -49Z M2 -43 8 -18 10 0 5 -15Z'],
-  [shadow, 'M0 -34 7 -17 11 10 5 28 0 36 -5 28 -7 11Z'],
-  [ink, 'M-11 -4 -8 -4 -8 6 -11 6Z M8 -4 11 -4 11 6 8 6Z'],
-  [paper, 'M-8 14 -2 18 -2 27 -6 23Z M8 14 2 18 2 27 6 23Z'],
-  [vermilion, 'M-7 27 -2 30 -2 36 -6 32Z M7 27 2 30 2 36 6 32Z'],
-  [ink, 'M-6 36 6 36 6 43 -6 43Z'],
-  [teal, 'M-4.5 38 4.5 38 3.5 41.5 -3.5 41.5Z'],
+const glint = '#ffffffac';
+const recess = '#060c19a6';
+const kestrelHull = [
+  ...plates([
+    [ink, 'M0 -56 Q8 -43 11 -24 L19 -7 24 -12 26 -25 30 -22 32 2 46 15 49 10 51 33 32 29 28 42 17 40 14 27 10 32 7 45 -7 45 -10 32 -14 27 -17 40 -28 42 -32 29 -51 33 -49 10 -46 15 -32 2 -30 -22 -26 -25 -24 -12 -19 -7 -11 -24 Q-8 -43 0 -56Z'],
+  ]),
+  ...wings([
+    [steel, 'M6 -26 16 -6 47 20 49 30 23 24 6 16Z'],
+    [paper, 'M9 -18 15 -5 46 19 46 24 29 18 13 10Z'],
+    [shadow, 'M11 9 46 26 36 26 11 20Z'],
+    [vermilion, 'M30 7 44 18 45 24 31 18Z'],
+    [glint, 'M31 8 44 18 44 20 32 11Z'],
+    [teal, 'M48 15 49 29 46 28Z'],
+    [ink, 'M18 1 26 -21 29 -19 31 22 27 39 18 38 15 12Z'],
+    [shadow, 'M18 13 26 -20 29 10 27 34 20 33Z'],
+    [paper, 'M21 2 27 -20 29 13 26 24 20 21Z'],
+    [steel, 'M26 -10 28 12 25 19 24 5Z'],
+    [vermilion, 'M20 15 27 18 26 22 20 20Z'],
+    [ink, 'M19 23 27 25 27 31 20 30Z'],
+    [steel, 'M20 24 26 26 26 27 20 26Z M21 28 26 29 26 30 21 29Z'],
+    [teal, 'M20 33 27 34 26 38 20 37Z'],
+    [glint, 'M21 35 26 36 26 37 21 36Z'],
+    [ink, 'M9 -14 19 2 16 26 10 30Z'],
+    [paper, 'M9 -13 17 2 15 18 10 23Z'],
+    [shadow, 'M12 1 16 5 14 15Z'],
+  ]),
+];
+
+const falconHull = [
+  ...plates([
+    [ink, 'M0 -57 10 -22 15 -10 34 -22 45 -37 48 -16 35 10 27 15 37 37 19 32 12 24 8 44 -8 44 -12 24 -19 32 -37 37 -27 15 -35 10 -48 -16 -45 -37 -34 -22 -15 -10 -10 -22Z'],
+  ]),
+  ...wings([
+    [shadow, 'M8 -2 41 -25 45 -16 34 9 17 18 9 21Z'],
+    [steel, 'M11 0 43 -26 41 -10 30 7 13 15Z'],
+    [paper, 'M9 -4 35 -20 43 -31 39 -13 17 7 11 15Z'],
+    [vermilion, 'M30 -16 36 -21 43 -31 41 -14 30 0 33 -10Z'],
+    [glint, 'M34 -17 42 -28 38 -19Z'],
+    [amber, 'M22 -11 27 -14 23 -3 18 1Z'],
+    [ink, 'M9 9 26 1 24 13 32 32 18 28 14 20Z'],
+    [steel, 'M14 10 22 6 22 13 31 32 20 26Z'],
+    [vermilion, 'M19 16 22 15 30 31 23 26Z'],
+    [paper, 'M12 -4 18 -8 18 16 16 21 12 15Z'],
+    [ink, 'M13 1 17 -2 16 10 14 12Z'],
+    [amber, 'M19 26 25 28 27 32 20 30Z M43 -17 45 -21 45 -14 41 -9Z'],
+  ]),
+];
+
+const aegisHull = [
+  ...plates([
+    [ink, 'M0 -48 16 -30 18 -16 28 -31 41 -21 49 4 47 32 39 38 24 39 18 29 12 34 9 44 -9 44 -12 34 -18 29 -24 39 -39 38 -47 32 -49 4 -41 -21 -28 -31 -18 -16 -16 -30Z'],
+  ]),
+  ...wings([
+    [shadow, 'M6 -19 15 -14 34 -5 35 26 10 29Z'],
+    [steel, 'M17 -11 28 -27 39 -19 47 5 44 31 37 36 26 36 17 21Z'],
+    [paper, 'M20 -10 28 -27 38 -19 44 3 42 13 26 17 20 9Z'],
+    [shadow, 'M24 -10 29 -20 36 -15 39 -3 31 7 25 6Z'],
+    [ink, 'M26 -9 30 -17 35 -12 36 -5 30 4 27 3Z'],
+    ['#9be9ff', 'M28 -8 31 -14 34 -10 34 -6 30 0 28 0Z'],
+    [glint, 'M29 -9 31 -13 32 -8 29 -4Z'],
+    [vermilion, 'M37 -17 41 -8 45 5 40 8 38 1Z M22 5 26 8 40 5 40 10 26 14 22 11Z'],
+    [shadow, 'M25 20 44 14 42 29 37 34 27 34Z'],
+    [ink, 'M26 22 41 18 39 28 28 31Z'],
+    [steel, 'M28 23 40 20 40 22 28 25Z M29 27 39 24 39 26 29 29Z'],
+    ['#9be9ff', 'M28 31 40 28 38 34 28 35Z'],
+    [paper, 'M11 -28 16 -20 19 14 13 24Z'],
+    [vermilion, 'M13 -5 18 0 18 10 14 7Z'],
+  ]),
+];
+
+// A raised spine catches the light separately from the rolled wing surfaces.
+const spine = plates([
+  [ink, 'M0 -54 Q6 -45 10 -24 L14 8 8 37 6 44 -6 44 -8 37 -14 8 -10 -24 Q-6 -45 0 -54Z'],
+  [steel, 'M0 -51 Q6 -39 8 -23 L12 8 6 37 -6 37 -12 8 -8 -23 Q-6 -39 0 -51Z'],
+  [paper, 'M0 -51 6 -29 11 6 7 24 3 31 -5 30 -11 8 -7 -25Z'],
+  [steel, 'M0 -49 6 -26 10 3 2 22Z'],
+  [glint, 'M0 -49 -1 -27 -9 4 -6 -24Z'],
+  [shadow, 'M0 -33 7 -10 7 10 4 28 0 34 -4 28 -7 10 -7 -10Z'],
+  [ink, 'M-6 13 0 17 6 13 4 26 0 30 -4 26Z M-6 34 6 34 6 42 -6 42Z'],
+  [steel, 'M-4 17 0 20 4 17 4 20 0 23 -4 20Z M-4 22 0 25 4 22 3 25 0 27 -3 25Z'],
+  [vermilion, 'M-8 19 -3 28 0 32 3 28 8 19 6 30 0 35 -6 30Z'],
+  [teal, 'M-5 37 5 37 4 42 -4 42Z'],
+  [glint, 'M-3 39 3 39 3 42 -3 42Z'],
 ]);
 
-const falconHull = plates([
-  [
-    ink,
-    'M0 -58 L9 -28 17 -12 42 -28 47 -15 31 14 35 36 21 33 13 26 8 44 -8 44 -13 26 -21 33 -35 36 -31 14 -47 -15 -42 -28 -17 -12 -9 -28Z',
-  ],
-  // Forward-swept predator wings + razor ceramic leading edge
-  [steel, 'M-10 -10 -40 -24 -44 -14 -26 17 -10 19Z M10 -10 40 -24 44 -14 26 17 10 19Z'],
-  [paper, 'M-12 -9 -39 -22 -32 -7 -16 8Z M12 -9 39 -22 32 -7 16 8Z'],
-  [vermilion, 'M-38 -21 -42 -14 -33 -3 -30 -10Z M38 -21 42 -14 33 -3 30 -10Z'],
-  [amber, 'M-24 -8 -18 -5 -22 6 -27 3Z M24 -8 18 -5 22 6 27 3Z'],
-  // Twin angled afterburner tail fins
-  [shadow, 'M-28 13 -31 32 -19 29 -13 14Z M28 13 31 32 19 29 13 14Z'],
-  [steel, 'M-26 16 -27 27 -20 25 -17 16Z M26 16 27 27 20 25 17 16Z'],
-  [amber, 'M-25 27 -19 28 -19 32 -25 31Z M25 27 19 28 19 32 25 31Z'],
-  // Razor needle fuselage + dorsal spine
-  [steel, 'M0 -54 L8 -26 13 10 7 40 -7 40 -13 10 -8 -26Z'],
-  [paper, 'M0 -52 -2 -19 -8 8 -4 26 -10 10 -6 -24Z M2 -46 6 -22 9 2 4 -15Z'],
-  [shadow, 'M0 -28 5 -12 8 12 4 30 0 35 -4 30 -8 12 -5 -12Z'],
-  [vermilion, 'M-6 23 -2 26 -2 33 -5 30Z M6 23 2 26 2 33 5 30Z'],
-  [ink, 'M-6 35 6 35 6 42 -6 42Z'],
-  ['#ffd18a', 'M-4.5 37 4.5 37 3.5 40.5 -3.5 40.5Z'],
-]);
+function canopy(color) {
+  return plates([
+    [ink, 'M0 -26 Q8 -16 8 -3 L6 8 0 15 -6 8 -8 -3 Q-8 -16 0 -26Z'],
+    [steel, 'M0 -24 Q7 -15 7 -3 L5 7 0 12 -5 7 -7 -3 Q-7 -15 0 -24Z'],
+    [ink, 'M0 -23 Q7 -11 6 -1 L4 7 0 11 -4 7 -6 -1 Q-7 -11 0 -23Z'],
+    [color, 'M0 -21 Q6 -13 5 -2 L3 5 0 8 -4 4 -5 -5 Q-5 -14 0 -21Z'],
+    [recess, 'M-4 -1 5 -8 5 -2 3 5 0 8 -4 4Z'],
+    ['#e4fff5', 'M0 -19 2 -13 -4 -5 -3 -13Z M-4 -2 4 -10 4 -8 -4 0Z'],
+    [glint, 'M3 -3 4 -4 2 4 0 5Z'],
+  ]);
+}
 
-const aegisHull = plates([
-  [
-    ink,
-    'M0 -48 L13 -34 17 -15 27 -26 39 -19 48 10 45 36 27 39 22 30 12 34 9 43 -9 43 -12 34 -22 30 -27 39 -45 36 -48 10 -39 -19 -27 -26 -17 -15 -13 -34Z',
-  ],
-  // Heavy fortress bulwark wings with layered armor plates & cyan shield emitters
-  [steel, 'M-13 -13 -27 -23 -37 -16 -45 10 -42 32 -27 35 -16 19Z M13 -13 27 -23 37 -16 45 10 42 32 27 35 16 19Z'],
-  [paper, 'M-27 -20 -35 -15 -41 9 -32 17 -22 -4Z M27 -20 35 -15 41 9 32 17 22 -4Z'],
-  [shadow, 'M-42 16 -41 31 -27 33 -23 18Z M42 16 41 31 27 33 23 18Z'],
-  [ink, 'M-36 2 -30 2 -30 12 -36 12Z M30 2 36 2 36 12 30 12Z'],
-  [teal, 'M-36 26 -27 28 -27 33 -36 31Z M36 26 27 28 27 33 36 31Z'],
-  ['#9be9ff', 'M-34 -14 -28 -17 -26 -11 -32 -8Z M34 -14 28 -17 26 -11 32 -8Z'],
-  // Heavy armored central prow
-  [steel, 'M0 -44 L11 -31 16 10 10 38 -10 38 -16 10 -11 -31Z'],
-  [paper, 'M0 -42 -4 -19 -12 8 -6 25 -13 10 -9 -28Z M3 -36 9 -20 12 4 6 -12Z'],
-  [shadow, 'M0 -24 7 -8 10 14 5 30 0 34 -5 30 -10 14 -7 -8Z'],
-  [vermilion, 'M-15 6 -10 10 -10 23 -15 19Z M15 6 10 10 10 23 15 19Z'],
-  [ink, 'M-8 34 8 34 8 41 -8 41Z'],
-  ['#9be9ff', 'M-6 36 6 36 4.5 39.5 -4.5 39.5Z'],
-]);
+const shipHulls = { kestrel: kestrelHull, falcon: falconHull, aegis: aegisHull };
+const shipCanopies = { kestrel: canopy(teal), falcon: canopy('#ffd18a'), aegis: canopy('#9be9ff') };
 
-const shipHulls = {
-  kestrel: kestrelHull,
-  falcon: falconHull,
-  aegis: aegisHull,
-};
-
-const shipCanopies = {
-  kestrel: plates([
-    [ink, 'M0 -23 Q6.5 -16 6.5 -4 L4.5 8 0 13 -4.5 8 -6.5 -4 Q-6.5 -16 0 -23Z'],
-    [teal, 'M0 -19 Q4 -13 4.2 -4 L3 3 -3 1 Q-4 -12 0 -19Z'],
-    ['#e4fff5', 'M-1 -17 1.5 -12 -2 -3 -3 -7Z M2 -6 3 -3 1.5 1 0.8 -1Z'],
-  ]),
-  falcon: plates([
-    [ink, 'M0 -25 Q5.5 -17 5.5 -2 L3.5 11 0 16 -3.5 11 -5.5 -2 Q-5.5 -17 0 -25Z'],
-    ['#ffd18a', 'M0 -21 Q3.4 -14 3.4 -4 L2.2 5 -2.2 2 Q-3.4 -13 0 -21Z'],
-    ['#fff8e0', 'M-0.8 -19 1.2 -13 -1.6 -4 -2.2 -8Z'],
-  ]),
-  aegis: plates([
-    [ink, 'M0 -25 Q8.5 -16 8.5 -2 L6.5 11 0 15 -6.5 11 -8.5 -2 Q-8.5 -16 0 -25Z'],
-    ['#9be9ff', 'M0 -21 Q5.5 -13 5.5 -4 L3.6 4 -4.2 2 Q-5.5 -12 0 -21Z'],
-    ['#effcff', 'M-1.5 -18 2.2 -11 -2.4 -4 -3.6 -8Z M3 -6 4.5 -2 2.5 2 1.4 -1Z'],
-  ]),
-};
+function drawHull(ctx, variant, colorMap) {
+  print(ctx, shipHulls[variant] || kestrelHull, colorMap);
+  ctx.save();
+  if (variant === 'aegis') ctx.scale(1.23, 0.88);
+  if (variant === 'falcon') ctx.scale(0.87, 1.04);
+  print(ctx, spine, colorMap);
+  ctx.restore();
+}
 
 // --- MODULAR CUSTOM SHIP FORGE (10 PWR Budget + Shareable Build Codes LO-XXXXX) ---
 export const CUSTOM_MAX_POWER = 10;
@@ -372,36 +392,58 @@ const customWingPlates = [
   ]),
 ];
 
+// Fairings share the wing's enamel, edge highlights and recessed vents.
+// The brightest facet on each leading edge is the corresponding launch port.
 const customWeaponPlates = [
-  // 0: Pulse Twin — bolted via armored horizontal wing pylon rail to x = ±4!
-  plates([
-    [ink, 'M-25 1 -4 1 -4 13 -25 13Z M4 1 25 1 25 13 4 13Z M-26 -11 -18 -11 -18 17 -26 17Z M18 -11 26 -11 26 17 18 17Z'],
-    [shadow, 'M-20 4 -5 4 -5 10 -20 10Z M5 4 20 4 20 10 5 10Z'],
-    [steel, 'M-24 -8 -20 -8 -20 14 -24 14Z M20 -8 24 -8 24 14 20 14Z'],
-    [teal, 'M-23 -8 -21 -8 -21 1 -23 1Z M21 -8 23 -8 23 1 21 1Z'],
+  // Pulse Twin
+  wings([
+    [recess, 'M10 6 22 -9 30 9 23 21 10 16Z'],
+    [ink, 'M11 0 17 -4 20 -17 24 -17 28 -1 26 13 20 18 10 12Z'],
+    [steel, 'M13 1 19 -4 21 -14 23 -14 26 0 24 12 20 15 12 11Z'],
+    [paper, 'M16 3 21 -11 22 4 19 13 13 9Z'],
+    [shadow, 'M23 -8 26 1 24 12 20 15 22 5Z'],
+    [ink, 'M20 -12 24 -12 24 0 21 5 20 1Z'],
+    [teal, 'M21 -12 23 -12 23 0 21 2Z'],
+    [glint, 'M21 -12 22 -12 22 -3 21 -1Z'],
+    [vermilion, 'M16 4 20 7 19 10 15 7Z'],
+    [ink, 'M21 10 25 7 24 10 20 13Z'],
   ]),
-  // 1: Seeker Pods — armored horizontal strut + twin missile battery housings
-  plates([
-    [ink, 'M-29 2 -4 2 -4 14 -29 14Z M4 2 29 2 29 14 4 14Z M-31 -7 -19 -7 -18 18 -30 20Z M19 -7 31 -7 30 20 18 18Z'],
-    [shadow, 'M-29 -4 -21 -4 -20 15 -28 16Z M21 -4 29 -4 28 16 20 15Z'],
-    [vermilion, 'M-28 -3 -22 -3 -22 5 -28 5Z M22 -3 28 -3 28 5 22 5Z'],
-    [paper, 'M-27 7 -23 7 -23 12 -27 12Z M23 7 27 7 27 12 23 12Z'],
+  // Seeker Pods
+  wings([
+    [recess, 'M13 -2 31 -3 35 10 23 24 12 16Z'],
+    [ink, 'M11 -2 19 -6 22 -12 28 -12 33 1 30 13 23 20 12 13Z'],
+    [steel, 'M14 -1 22 -8 28 -7 31 2 28 12 23 17 14 12Z'],
+    [paper, 'M15 2 22 -8 24 6 22 15 15 10Z M27 -6 31 2 28 11 26 10Z'],
+    [shadow, 'M22 2 30 -1 27 11 23 16 19 12Z'],
+    [ink, 'M20 -6 26 -10 31 -2 27 7 21 9 18 3Z'],
+    [vermilion, 'M21 -5 24 -7 23 4 20 5Z M26 -7 29 -2 27 4 25 5Z'],
+    [glint, 'M22 -5 23 -6 22 0 21 1Z M26 -5 28 -2 27 0Z'],
+    [teal, 'M21 11 27 8 25 12 22 13Z'],
   ]),
-  // 2: Rail-Lance — solid wing-root structural brace + twin long magnetic accelerator rails
-  plates([
-    [ink, 'M-26 2 -4 2 -4 16 -26 16Z M4 2 26 2 26 16 4 16Z M-29 -24 -20 -24 -18 19 -28 23Z M20 -24 29 -24 28 23 18 19Z'],
-    [shadow, 'M-21 5 -5 5 -5 13 -21 13Z M5 5 21 5 21 13 5 13Z'],
-    [steel, 'M-27 -21 -22 -21 -20 17 -26 19Z M22 -21 27 -21 26 19 20 17Z'],
-    [teal, 'M-26 -20 -23 -20 -23 7 -26 7Z M23 -20 26 -20 26 7 23 7Z'],
-    [paper, 'M-27 -16 -25.5 -16 -25.5 2 -27 2Z M25.5 -16 27 -16 27 2 25.5 2Z'],
+  // Rail-Lance
+  wings([
+    [recess, 'M10 4 27 -7 32 10 26 28 14 22Z'],
+    [ink, 'M10 1 18 -3 22 -29 26 -29 29 0 30 10 25 24 17 20 11 13Z'],
+    [steel, 'M13 3 19 -3 23 -23 25 -23 27 0 28 10 24 21 18 18Z'],
+    [paper, 'M13 5 20 -5 23 -23 22 4 19 18Z M26 -9 28 10 25 17Z'],
+    [shadow, 'M21 6 26 -5 26 13 23 20 19 17Z'],
+    [ink, 'M22 -23 26 -23 26 -1 22 10 21 1Z'],
+    [teal, 'M23 -24 25 -24 25 -2 23 5Z'],
+    [glint, 'M24 -24 25 -24 25 -8 24 -5Z'],
+    [vermilion, 'M15 6 20 9 19 13 16 11Z'],
+    [ink, 'M21 12 26 9 25 12 20 15Z M21 16 25 14 24 17 22 18Z'],
   ]),
-  // 3: Tri-Plasma — heavy armored cannon sponsons bridged cleanly into fuselage!
-  plates([
-    [ink, 'M-30 2 -4 2 -4 18 -30 18Z M4 2 30 2 30 18 4 18Z M-32 -16 -19 -16 -18 22 -31 25Z M19 -16 32 -16 31 25 18 22Z'],
-    [shadow, 'M-21 5 -5 5 -5 15 -21 15Z M5 5 21 5 21 15 5 15Z'],
-    [steel, 'M-30 -13 -21 -13 -20 19 -29 21Z M21 -13 30 -13 29 21 20 19Z'],
-    [teal, 'M-28 -11 -23 -11 -23 10 -28 10Z M23 -11 28 -11 28 10 23 10Z'],
-    [vermilion, 'M-28 12 -23 12 -23 17 -28 17Z M23 12 28 12 28 17 23 17Z'],
+  // Tri-Plasma
+  wings([
+    [recess, 'M11 7 29 -9 36 9 29 27 13 20Z'],
+    [ink, 'M10 0 18 -8 23 -20 29 -20 34 0 30 18 24 24 14 18Z'],
+    [steel, 'M13 2 22 -10 24 -16 28 -16 32 0 28 17 24 21 16 16Z'],
+    [paper, 'M14 3 24 -13 19 6 22 18 16 14Z M28 -14 32 0 28 13 28 2Z'],
+    [shadow, 'M19 4 28 -7 29 11 24 20 20 17Z'],
+    [ink, 'M20 -4 26 -15 31 -4 28 8 24 12 19 5Z'],
+    [teal, 'M22 -4 26 -11 29 -3 26 5 24 7 21 3Z'],
+    [glint, 'M25 -7 26 -9 27 -2 24 4 23 1Z'],
+    [vermilion, 'M19 10 24 14 29 10 28 14 24 18 20 15Z'],
   ]),
 ];
 
@@ -468,24 +510,6 @@ const customNosePlates = [
   ]),
 ];
 
-const customCanopyPlates = [
-  plates([
-    [ink, 'M0 -25 Q5.5 -16 5.5 -2 L3.5 10 0 15 -3.5 10 -5.5 -2 Q-5.5 -16 0 -25Z'],
-    [teal, 'M0 -21 Q3.4 -13 3.4 -4 L2.2 4.5 -2.2 1.5 Q-3.4 -12 0 -21Z'],
-    ['#e4fff5', 'M-0.5 -18 1.2 -13 -1.4 -4.5 -2 -8Z'],
-  ]),
-  plates([
-    [ink, 'M0 -23 Q6.5 -16 6.5 -4 L4.5 8 0 13 -4.5 8 -6.5 -4 Q-6.5 -16 0 -23Z'],
-    [teal, 'M0 -19 Q4 -13 4.2 -4 L3 2.5 -3 0.5 Q-4 -12 0 -19Z'],
-    ['#e4fff5', 'M-0.8 -17 1.4 -12 -2 -3.5 -2.8 -7Z'],
-  ]),
-  plates([
-    [ink, 'M0 -25 Q8.5 -16 8.5 -2 L6.5 11 0 15 -6.5 11 -8.5 -2 Q-8.5 -16 0 -25Z'],
-    [teal, 'M0 -21 Q5.5 -13 5.5 -4 L3.5 3.5 -4 1.5 Q-5.5 -12 0 -21Z'],
-    ['#e4fff5', 'M-1.5 -18 2.2 -11 -2.4 -4.5 -3.4 -8Z'],
-  ]),
-];
-
 function resolveCustomBuild(variant) {
   if (variant && typeof variant === 'object' && 'nose' in variant) return variant;
   if (typeof variant === 'string' && (variant.startsWith('custom:') || variant.startsWith('LO-'))) {
@@ -494,19 +518,35 @@ function resolveCustomBuild(variant) {
   return null;
 }
 
+function drawWeaponTips(ctx, build, colorMap) {
+  const width = [3, 5, 3, 5][build.weapon];
+  for (const side of [-1, 1]) {
+    const [x, y] = shipPort(build, 'weapon', side);
+    const glow = build.weapon === 1 ? vermilion : teal;
+    ctx.fillStyle = colorMap?.[glow] || glow;
+    ctx.fillRect(x - width / 2, y, width, 1.4);
+    ctx.fillStyle = paper;
+    ctx.fillRect(x - width / 4, y, width / 2, 0.65);
+  }
+}
+
 function drawCustomHull(ctx, build, skinId = 'standard') {
   const paint = CUSTOM_PARTS.paint[build.paint] || CUSTOM_PARTS.paint[0];
   const colorMap = skinId && skinId !== 'standard' ? getSkin(skinId).map : paint.map;
   print(ctx, customWingPlates[build.wings] || customWingPlates[1], colorMap);
   print(ctx, customEnginePlates[build.engine] || customEnginePlates[0], colorMap);
   print(ctx, customWeaponPlates[build.weapon] || customWeaponPlates[2], colorMap);
+  drawWeaponTips(ctx, build, colorMap);
   print(ctx, customNosePlates[build.nose] || customNosePlates[1], colorMap);
 }
 
 function drawCustomCanopy(ctx, build, skinId = 'standard') {
   const paint = CUSTOM_PARTS.paint[build.paint] || CUSTOM_PARTS.paint[0];
   const colorMap = skinId && skinId !== 'standard' ? getSkin(skinId).map : paint.map;
-  print(ctx, customCanopyPlates[build.nose] || customCanopyPlates[1], colorMap);
+  ctx.save();
+  ctx.scale([0.78, 0.96, 1.15][build.nose] || 1, build.nose === 2 ? 0.9 : 1);
+  print(ctx, shipCanopies.kestrel, colorMap);
+  ctx.restore();
 }
 
 export function drawInterceptor(ctx, variant = 'kestrel', skinId = 'standard') {
@@ -517,11 +557,111 @@ export function drawInterceptor(ctx, variant = 'kestrel', skinId = 'standard') {
     return;
   }
   const colorMap = getSkin(skinId).map;
-  print(ctx, shipHulls[variant] || kestrelHull, colorMap);
+  drawHull(ctx, variant, colorMap);
   print(ctx, shipCanopies[variant] || shipCanopies.kestrel, colorMap);
 }
 
-// 2.5D Chicken Invaders-style longitudinal roll with single parallax cockpit (zero double cockpit!)
+// Coordinates are in the same 94-unit drawing space as the ship plates.
+// Each pair describes the starboard side. Port mirrors it before the bank.
+const presetPorts = {
+  kestrel: { primary: [27, -23], nose: [0, -55], wings: [39, 19], engine: [0, 41] },
+  falcon: { primary: [43, -31], nose: [0, -56], wings: [29, -10], engine: [0, 42] },
+  aegis: { primary: [31, -24], nose: [0, -47], wings: [40, 5], engine: [0, 36] },
+};
+const modulePorts = {
+  nose: [[0, -56], [0, -52], [0, -46]],
+  wings: [[37, 15], [38, 22], [36, -12], [38, 7]],
+  weapon: [[22, -17], [25, -12], [24, -29], [26, -20]],
+  engine: [[10, 38], [13, 40], [0, 43], [11, 36]],
+};
+const wingPods = [
+  [[31, 1], [40, 9]],
+  [[32, 4], [39, 16]],
+  [[30, -19], [38, -24]],
+  [[37, -10], [42, 3]],
+];
+
+export function shipPort(variant, part, side = 1) {
+  const custom = typeof variant === 'object';
+  const wing = custom ? variant.wings : variant === 'falcon' ? 2 : variant === 'aegis' ? 3 : 1;
+  let point;
+  if (part === 'outer' || part === 'seeker') {
+    point = wingPods[wing][part === 'outer' ? 0 : 1];
+  } else if (custom) {
+    point = modulePorts[part][variant[part]];
+  } else {
+    point = presetPorts[variant][part === 'weapon' ? 'primary' : part];
+  }
+  return [side * point[0], point[1]];
+}
+
+export function projectPort(pose, part, side = 1) {
+  const [x, y] = shipPort(pose.variant, part, side);
+  const roll = Math.max(-1, Math.min(1, pose.roll || 0));
+  const scale = pose.size / 94;
+  const dx = x * Math.cos(roll * 0.72) * scale;
+  const dy = (y + x * roll * 0.24) * scale;
+  const a = pose.heading || 0;
+  return {
+    x: pose.x + dx * Math.cos(a) - dy * Math.sin(a),
+    y: pose.y + (pose.recoil || 0) + dx * Math.sin(a) + dy * Math.cos(a),
+  };
+}
+
+export function drawModulePreview(canvas, build, part, id) {
+  const c = canvas.getContext('2d');
+  c.resetTransform();
+  c.clearRect(0, 0, canvas.width, canvas.height);
+  const map = CUSTOM_PARTS.paint[build.paint].map;
+  const layers = { nose: customNosePlates, wings: customWingPlates, weapon: customWeaponPlates, engine: customEnginePlates };
+  const zoom = { nose: 1.16, wings: 1.14, weapon: 1.66, engine: 2.7 }[part];
+  c.translate(canvas.width / 2, canvas.height / 2);
+  c.scale(zoom * canvas.width / 132, zoom * canvas.height / 132);
+  c.translate(0, { nose: 6, wings: -6, weapon: -2, engine: -32 }[part]);
+  print(c, layers[part][id], map);
+  if (part === 'weapon') drawWeaponTips(c, { ...build, weapon: id }, map);
+  if (part === 'nose') drawCustomCanopy(c, { ...build, nose: id });
+}
+
+const outerFairing = plates([
+  [recess, 'M-6 7 1 0 5 10 2 19 -5 14Z'],
+  [ink, 'M-5 8 -1.5 0 1.5 0 3.8 9 1 17 -4 13Z'],
+  [steel, 'M-4 8 0 2 2.5 9 1 14 -3 12Z'],
+  [paper, 'M-4 9 -1 2 -1 9 1 14 -3 12Z'],
+  [shadow, 'M0 4 2.5 9 1 14 -1 10Z'],
+  [ink, 'M-2 4 1 2 1 8 0 11 -2 8Z'],
+]);
+const winglet = plates([
+  [ink, 'M-5 8 -1.5 0 1.5 0 3 9 1 13 -4 11Z'],
+  [steel, 'M-4 8 0 2 2 8 1 11 -3 10Z'],
+  [paper, 'M-4 9 -1 3 0 10Z'],
+  [shadow, 'M0 1 2 8 1 11 -1 8Z'],
+]);
+
+function drawPods(ctx, variant, tier, accent, colorMap) {
+  const map = typeof variant === 'object' ? CUSTOM_PARTS.paint[variant.paint].map : colorMap;
+  for (const side of [-1, 1]) {
+    for (const part of ['outer', 'seeker']) {
+      if (part === 'seeker' && tier < 4) continue;
+      const [x, y] = shipPort(variant, part, side);
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.scale(side, 1);
+      print(ctx, part === 'outer' ? outerFairing : winglet, map);
+      ctx.fillStyle = part === 'outer' ? (tier >= 5 ? gold : accent) : map?.[vermilion] || amber;
+      ctx.beginPath();
+      ctx.moveTo(-1.15, 0);
+      ctx.lineTo(1.15, 0);
+      ctx.lineTo(0, 8);
+      ctx.lineTo(-1, 6);
+      ctx.fill();
+      ctx.fillStyle = '#fff7e4';
+      ctx.fillRect(-.75, 0, 1.5, 1.3);
+      ctx.restore();
+    }
+  }
+}
+
 export function drawBankedShip(ctx, variant = 'kestrel', roll = 0, tier = 1, accent = teal, skinId = 'standard') {
   const custom = resolveCustomBuild(variant);
   const colorMap = getSkin(skinId).map;
@@ -533,50 +673,11 @@ export function drawBankedShip(ctx, variant = 'kestrel', roll = 0, tier = 1, acc
   ctx.save();
   ctx.transform(scaleX, skewY, 0, 1, 0, 0);
 
-  // Subtle underside hull rim exposed on lifted side during roll
-  if (absR > 0.06) {
-    ctx.save();
-    ctx.translate(-r * 7, 2.5);
-    ctx.globalAlpha = absR * 0.56;
-    ctx.fillStyle = '#25354b';
-    ctx.beginPath();
-    ctx.ellipse(0, 6, 30, 34, 0, 0, TAU);
-    ctx.fill();
-    ctx.restore();
-  }
-
-  // Wing weapon pods bolted tightly onto each ship's wing geometry (zero floating pods at MK II–VII!)
-  const isFalcon = (!custom && variant === 'falcon') || (custom && custom.wings === 2);
-  const isAegis = (!custom && variant === 'aegis') || (custom && custom.wings === 3);
-  if (tier >= 2) {
-    const py = isFalcon ? -15 : 4;
-    const px = isFalcon ? 30 : isAegis ? 31 : 32;
-    ctx.fillStyle = ink;
-    ctx.fillRect(-px, py + 5, 16, 6);
-    ctx.fillRect(px - 16, py + 5, 16, 6);
-    ctx.fillRect(-px - 2, py, 7, 17);
-    ctx.fillRect(px - 5, py, 7, 17);
-    ctx.fillStyle = tier >= 5 ? gold : accent;
-    ctx.fillRect(-px, py + 2, 3.4, 12.5);
-    ctx.fillRect(px - 3.4, py + 2, 3.4, 12.5);
-  }
-  if (tier >= 4) {
-    // Seeker missile pods mounted directly onto outer wing pylons (forward-aligned on Falcon & Canard wings!)
-    const sy = isFalcon ? -20 : isAegis ? 9 : 18;
-    const sx = isFalcon ? 39 : isAegis ? 41 : 39;
-    ctx.fillStyle = ink;
-    ctx.fillRect(-sx, sy + 5, 16, 5);
-    ctx.fillRect(sx - 16, sy + 5, 16, 5);
-    ctx.fillRect(-sx - 2, sy, 6.2, 14);
-    ctx.fillRect(sx - 4.2, sy, 6.2, 14);
-    ctx.fillStyle = tier >= 6 ? '#ffe694' : amber;
-    ctx.fillRect(-sx - 0.5, sy + 2, 3.2, 9.8);
-    ctx.fillRect(sx - 2.7, sy + 2, 3.2, 9.8);
-  }
-
   // Draw hull ONLY (no baked-in canopy!)
   if (custom) drawCustomHull(ctx, custom, skinId);
-  else print(ctx, shipHulls[variant] || kestrelHull, colorMap);
+  else drawHull(ctx, variant, colorMap);
+
+  if (tier >= 2) drawPods(ctx, custom || variant, tier, accent, colorMap);
 
   // Directional 3D roll shading across wings
   if (absR > 0.06) {
@@ -591,13 +692,10 @@ export function drawBankedShip(ctx, variant = 'kestrel', roll = 0, tier = 1, acc
       shade.addColorStop(1, `rgba(255, 250, 232, ${absR * 0.22})`);
     }
     ctx.fillStyle = shade;
-    ctx.beginPath();
-    ctx.moveTo(0, -52);
-    ctx.lineTo(47, 30);
-    ctx.lineTo(0, 44);
-    ctx.lineTo(-47, 30);
-    ctx.closePath();
-    ctx.fill();
+    if (custom) {
+      ctx.fill((customWingPlates[custom.wings] || customWingPlates[1])[0][1]);
+      ctx.fill((customNosePlates[custom.nose] || customNosePlates[1])[0][1]);
+    } else ctx.fill((shipHulls[variant] || kestrelHull)[0][1]);
   }
   ctx.restore();
 
@@ -772,15 +870,42 @@ export function drawRock(ctx, e, sectorIndex = 0) {
                 : dim === 'corona'
                   ? ['#61534a', '#4c403a', '#38302c', '#292321', '#4d413b', '#7a6859', '#99826c', '#776557', '#8f7965', '#6e5d50']
                   : ['#6f7182', '#55576c', '#41475d', '#30384d', '#535568', '#89858d', '#aba099', '#888592', '#a59f9f', '#848292'];
+  // An irregular top facet and alternating cuts give the rotating rocks depth.
+  ctx.beginPath();
+  for (const [x, y] of e.shape) ctx.lineTo(x, y);
+  ctx.closePath();
+  ctx.fillStyle = shades[3];
+  ctx.fill();
+  ctx.strokeStyle = ink;
+  ctx.lineWidth = 0.12;
+  ctx.stroke();
+  ctx.fillStyle = shades[8];
+  ctx.beginPath();
+  for (const [x, y] of e.shape) ctx.lineTo(x * 0.53 - 0.1, y * 0.55 - 0.14);
+  ctx.fill();
   e.shape.forEach(([x, y], i) => {
     const [nx, ny] = e.shape[(i + 1) % e.shape.length];
     ctx.fillStyle = shades[i];
     ctx.beginPath();
-    ctx.moveTo(-0.22, -0.24);
+    ctx.moveTo(x * 0.53 - 0.1, y * 0.55 - 0.14);
     ctx.lineTo(x, y);
     ctx.lineTo(nx, ny);
+    ctx.lineTo(nx * 0.53 - 0.1, ny * 0.55 - 0.14);
     ctx.fill();
   });
+  if (!cryo && !e.flash) {
+    ctx.fillStyle = '#0a0c2666';
+    ctx.beginPath();
+    ctx.ellipse(-0.21, -0.27, 0.2, 0.15, -0.5, 0, TAU);
+    ctx.moveTo(0.27, 0.04);
+    ctx.arc(0.18, 0.04, 0.09, 0, TAU);
+    ctx.fill();
+    ctx.strokeStyle = '#ffe6ce9a';
+    ctx.lineWidth = 0.04;
+    ctx.beginPath();
+    ctx.ellipse(-0.21, -0.27, 0.2, 0.15, -0.5, 0.2, 2.7);
+    ctx.stroke();
+  }
   ctx.strokeStyle = molten ? '#ff9c63' : dim === 'aurora' ? '#d6c8ff' : '#d3c5b8';
   ctx.lineWidth = molten ? 0.055 : 0.04;
   ctx.beginPath();
@@ -807,14 +932,18 @@ export function drawPickup(ctx, p) {
   ctx.save();
   ctx.translate(p.x, p.y);
   const bob = Math.sin(p.age * 7) * 0.12;
+  if (p.kind === 'shard' || p.kind === 'coin') {
+    const warm = p.kind === 'coin' || p.nova;
+    const glow = warm
+      ? getGlowSprite('gold', '#ffdf8bbf', '#ff9a354d', '#ff752800')
+      : getGlowSprite('aqua', '#9effffaf', '#35ffd04a', '#02bfff00');
+    const size = p.r * 3;
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.drawImage(glow, -size, -size, size * 2, size * 2);
+    ctx.globalCompositeOperation = 'source-over';
+  }
   if (p.kind === 'shard') {
     ctx.rotate(p.age * 3.4 + p.seed);
-    ctx.globalCompositeOperation = 'lighter';
-    ctx.fillStyle = p.nova ? 'rgba(255, 225, 140, 0.25)' : 'rgba(121, 227, 213, 0.22)';
-    ctx.beginPath();
-    ctx.arc(0, 0, p.r * 1.9, 0, TAU);
-    ctx.fill();
-    ctx.globalCompositeOperation = 'source-over';
     ctx.fillStyle = p.nova ? gold : teal;
     ctx.beginPath();
     ctx.moveTo(0, -p.r);
@@ -834,12 +963,6 @@ export function drawPickup(ctx, p) {
   // Spinning golden Credit Coin pickup
   if (p.kind === 'coin') {
     const spinW = 0.45 + 0.55 * Math.abs(Math.cos(p.age * 6 + p.seed));
-    ctx.globalCompositeOperation = 'lighter';
-    ctx.fillStyle = 'rgba(255, 212, 102, 0.22)';
-    ctx.beginPath();
-    ctx.arc(0, 0, p.r * 1.85, 0, TAU);
-    ctx.fill();
-    ctx.globalCompositeOperation = 'source-over';
     ctx.scale(spinW, 1);
     ctx.fillStyle = '#33220d';
     ctx.beginPath();
@@ -927,399 +1050,112 @@ export function drawPickup(ctx, p) {
   ctx.restore();
 }
 
-// --- 4 DISTINCT ORBITAL SECTORS (Cohesive graphic-novel space skies + planets, zero low-res seams) ---
-
 export const SECTORS = [
   {
     name: 'PELAGIC RIM',
     skyTop: '#050d1c',
-    skyBottom: '#0c2036',
-    veilA: 'rgba(34, 156, 174, 0.26)',
-    veilB: 'rgba(26, 76, 146, 0.28)',
-    veilC: 'rgba(116, 234, 216, 0.14)',
     starTint: '#d8f4ff',
     starAccent: '#ffe2c2',
-    arcColor: 'rgba(121, 227, 213, 0.11)',
     warpColor: '#9af5ec',
     lane: 0.74,
-    width: 0.46,
-    base: ['#0e2438', '#1b4a62', '#449ea2', '#b9f3df'],
-    rim: '#8ceee0',
-    bands: 6,
-    ring: false,
-    eclipse: false,
+    width: 1.12,
+    world: 'pelagic',
     dimension: 'shipyard',
-    seed: 17,
   },
   {
     name: 'TITAN WRECK',
     skyTop: '#050608',
-    skyBottom: '#0f131a',
-    veilA: 'rgba(54, 62, 74, 0.24)',
-    veilB: 'rgba(148, 42, 34, 0.14)',
-    veilC: 'rgba(78, 108, 126, 0.14)',
     starTint: '#b9c6d4',
     starAccent: '#ff7d57',
-    arcColor: 'rgba(130, 146, 166, 0.09)',
     warpColor: '#ff8f68',
-    lane: 0.5,
-    width: 0.4,
-    base: ['#0f1218', '#1f2530', '#3a4250', '#7e8896'],
-    rim: '#ff7d57',
-    bands: 2,
-    ring: false,
-    eclipse: false,
-    noPlanets: true,
     dimension: 'derelict',
-    seed: 31,
   },
   {
     name: 'CALDERA BELT',
     skyTop: '#16070c',
-    skyBottom: '#2d1114',
-    veilA: 'rgba(218, 78, 44, 0.28)',
-    veilB: 'rgba(136, 36, 48, 0.26)',
-    veilC: 'rgba(255, 178, 96, 0.16)',
     starTint: '#ffe8d6',
     starAccent: '#ffaa6b',
-    arcColor: 'rgba(255, 166, 98, 0.12)',
     warpColor: '#ffbe82',
     lane: 0.22,
-    width: 0.38,
-    base: ['#281218', '#622629', '#bf5138', '#f7b377'],
-    rim: '#ff9d6b',
-    bands: 4,
-    ring: false,
-    eclipse: false,
-    fissures: true,
+    width: 0.74,
+    world: 'caldera',
     dimension: 'caldera',
-    seed: 43,
   },
   {
     name: 'PYRE HULK',
     skyTop: '#0b0504',
-    skyBottom: '#1c0c08',
-    veilA: 'rgba(186, 68, 28, 0.24)',
-    veilB: 'rgba(116, 36, 20, 0.2)',
-    veilC: 'rgba(255, 168, 68, 0.14)',
     starTint: '#ffe2c2',
     starAccent: '#ff9248',
-    arcColor: 'rgba(255, 152, 72, 0.1)',
     warpColor: '#ffaa54',
-    lane: 0.5,
-    width: 0.4,
-    base: ['#1f0d09', '#4a1d14', '#8c3b20', '#ffb05c'],
-    rim: '#ff9648',
-    bands: 2,
-    ring: false,
-    eclipse: false,
-    noPlanets: true,
     dimension: 'pyreHulk',
-    seed: 61,
   },
   {
     name: 'OPAL EXPANSE',
     skyTop: '#0b071c',
-    skyBottom: '#1f123d',
-    veilA: 'rgba(142, 88, 226, 0.28)',
-    veilB: 'rgba(206, 86, 164, 0.22)',
-    veilC: 'rgba(134, 232, 255, 0.16)',
     starTint: '#ece2ff',
     starAccent: '#ffb8df',
-    arcColor: 'rgba(200, 176, 255, 0.12)',
     warpColor: '#d2b8ff',
     lane: 0.7,
-    width: 0.56,
-    base: ['#191632', '#3a346b', '#7666aa', '#d7c6f7'],
-    rim: '#c8b8ff',
-    bands: 9,
-    ring: true,
-    eclipse: false,
+    width: 1.12,
+    world: 'opal',
     dimension: 'aurora',
-    seed: 79,
   },
   {
     name: 'ECLIPSE CORONA',
     skyTop: '#0a080d',
-    skyBottom: '#241612',
-    veilA: 'rgba(242, 146, 58, 0.26)',
-    veilB: 'rgba(176, 52, 48, 0.24)',
-    veilC: 'rgba(255, 224, 134, 0.16)',
     starTint: '#fff2d8',
     starAccent: '#ff9c70',
-    arcColor: 'rgba(255, 206, 130, 0.12)',
     warpColor: '#ffe099',
     lane: 0.28,
-    width: 0.44,
-    base: ['#0a0d16', '#151929', '#2a2b3f', '#ffb878'],
-    rim: '#ffbe7d',
-    bands: 0,
-    ring: false,
-    eclipse: true,
+    width: 0.72,
+    world: 'corona',
     dimension: 'corona',
-    seed: 109,
   },
   {
     name: 'ASTRAL RIFT',
     skyTop: '#050c14',
-    skyBottom: '#0b1e28',
-    veilA: 'rgba(42, 206, 186, 0.22)',
-    veilB: 'rgba(118, 66, 224, 0.24)',
-    veilC: 'rgba(154, 255, 232, 0.12)',
     starTint: '#c8fff5',
     starAccent: '#d6a8ff',
-    arcColor: 'rgba(92, 244, 218, 0.13)',
     warpColor: '#76ffe8',
     lane: 0.78,
-    width: 0.42,
-    base: ['#0c1c2c', '#184b5c', '#3ea6ad', '#b8fff2'],
-    rim: '#6effe6',
-    bands: 5,
-    ring: true,
-    eclipse: false,
+    width: 1.05,
+    world: 'rift',
     dimension: 'rift',
-    seed: 137,
   },
   {
     name: 'CRYO NEBULA',
     skyTop: '#07111e',
-    skyBottom: '#10243d',
-    veilA: 'rgba(96, 182, 245, 0.24)',
-    veilB: 'rgba(140, 218, 255, 0.16)',
-    veilC: 'rgba(220, 248, 255, 0.12)',
     starTint: '#e6f8ff',
     starAccent: '#99dcff',
-    arcColor: 'rgba(166, 228, 255, 0.11)',
     warpColor: '#b8ecff',
     lane: 0.24,
-    width: 0.48,
-    base: ['#10243a', '#28567d', '#6fb7de', '#e6faff'],
-    rim: '#b8f0ff',
-    bands: 7,
-    ring: true,
-    eclipse: false,
+    width: 1.02,
+    world: 'cryo',
     dimension: 'cryo',
-    seed: 173,
   },
   {
     name: 'IRON GRAVEYARD',
     skyTop: '#100c0b',
-    skyBottom: '#211914',
-    veilA: 'rgba(176, 118, 62, 0.2)',
-    veilB: 'rgba(98, 72, 58, 0.22)',
-    veilC: 'rgba(255, 198, 128, 0.1)',
     starTint: '#f5e4cc',
     starAccent: '#ffaa66',
-    arcColor: 'rgba(224, 168, 108, 0.1)',
     warpColor: '#ffca85',
     lane: 0.72,
-    width: 0.4,
-    base: ['#1c1512', '#47362b', '#87674d', '#d9b589'],
-    rim: '#ebb97f',
-    bands: 3,
-    ring: false,
-    eclipse: false,
-    fissures: true,
+    width: 0.82,
+    world: 'iron',
     dimension: 'graveyard',
-    seed: 211,
   },
   {
     name: 'EVENT HORIZON',
     skyTop: '#050409',
-    skyBottom: '#160914',
-    veilA: 'rgba(224, 62, 92, 0.24)',
-    veilB: 'rgba(130, 36, 168, 0.22)',
-    veilC: 'rgba(255, 194, 112, 0.14)',
     starTint: '#ffe8f0',
     starAccent: '#ffb870',
-    arcColor: 'rgba(255, 126, 134, 0.12)',
     warpColor: '#ff7a98',
     lane: 0.5,
-    width: 0.52,
-    base: ['#040408', '#090712', '#1c1026', '#ff8b66'],
-    rim: '#ff9668',
-    bands: 0,
-    ring: true,
-    eclipse: true,
+    width: 1.15,
+    world: 'horizon',
     dimension: 'singularity',
-    seed: 257,
   },
 ];
-
-function seededRandom(seed) {
-  let s = seed * 9301 + 49297;
-  return () => {
-    s = (s * 16807) % 2147483647;
-    return s / 2147483647;
-  };
-}
-
-function buildWorldPlate(spec, isCover = false) {
-  const size = isCover ? 520 : 380;
-  const pad = spec.ring ? size * 0.38 : size * 0.16;
-  const canvas = document.createElement('canvas');
-  canvas.width = Math.round(size + pad * 2);
-  canvas.height = Math.round(size + pad * 2);
-  const c = canvas.getContext('2d');
-  const cx = canvas.width / 2;
-  const cy = canvas.height / 2;
-  const r = size * 0.46;
-  const rand = seededRandom(spec.seed);
-
-  const drawRings = (front) => {
-    if (!spec.ring) return;
-    c.save();
-    c.translate(cx, cy);
-    c.rotate(-0.34);
-    c.beginPath();
-    if (front) c.rect(-canvas.width, 0, canvas.width * 2, canvas.height);
-    else c.rect(-canvas.width, -canvas.height, canvas.width * 2, canvas.height);
-    c.clip();
-
-    for (let i = 0; i < 16; i++) {
-      const t = i / 15;
-      const rx = r * (1.28 + t * 0.62);
-      const ry = rx * 0.25;
-      c.strokeStyle =
-        i % 4 === 0
-          ? `rgba(246, 232, 206, ${0.08 + (1 - t) * 0.2})`
-          : `rgba(176, 165, 224, ${0.06 + Math.sin(t * Math.PI) * 0.18})`;
-      c.lineWidth = 1.5 + rand() * 3.2;
-      c.beginPath();
-      c.ellipse(0, 0, rx, ry, 0, 0, TAU);
-      c.stroke();
-    }
-    c.restore();
-  };
-
-  drawRings(false);
-
-  const halo = c.createRadialGradient(cx - r * 0.22, cy - r * 0.22, r * 0.72, cx, cy, r * 1.28);
-  halo.addColorStop(0, spec.eclipse ? 'rgba(255, 174, 102, 0.48)' : spec.rim + '3c');
-  halo.addColorStop(0.58, spec.eclipse ? 'rgba(250, 117, 77, 0.16)' : spec.rim + '14');
-  halo.addColorStop(1, 'rgba(8, 12, 22, 0)');
-  c.fillStyle = halo;
-  c.beginPath();
-  c.arc(cx, cy, r * 1.28, 0, TAU);
-  c.fill();
-
-  c.save();
-  c.beginPath();
-  c.arc(cx, cy, r, 0, TAU);
-  c.clip();
-
-  const lit = c.createRadialGradient(
-    cx - r * 0.44,
-    cy - r * 0.44,
-    r * 0.08,
-    cx - r * 0.08,
-    cy - r * 0.08,
-    r * 1.25,
-  );
-  lit.addColorStop(0, spec.base[3]);
-  lit.addColorStop(0.28, spec.base[2]);
-  lit.addColorStop(0.64, spec.base[1]);
-  lit.addColorStop(1, spec.base[0]);
-  c.fillStyle = lit;
-  c.fillRect(cx - r, cy - r, r * 2, r * 2);
-
-  if (spec.bands > 0) {
-    c.save();
-    c.translate(cx, cy);
-    c.rotate(-0.32);
-    for (let i = 0; i < spec.bands; i++) {
-      const y = -r * 0.85 + (i / spec.bands) * r * 1.7;
-      const bandH = r * (0.07 + rand() * 0.11);
-      c.fillStyle = i % 2 === 0 ? spec.base[3] + '38' : spec.base[0] + '34';
-      c.beginPath();
-      c.moveTo(-r * 1.2, y);
-      for (let x = -r; x <= r; x += r * 0.25) {
-        c.quadraticCurveTo(x - r * 0.12, y + (rand() - 0.5) * 14, x, y + Math.sin(x * 0.03 + i) * 7);
-      }
-      c.lineTo(r * 1.2, y + bandH);
-      c.lineTo(-r * 1.2, y + bandH);
-      c.closePath();
-      c.fill();
-    }
-    c.restore();
-  }
-
-  if (spec.fissures) {
-    c.strokeStyle = 'rgba(255, 174, 102, 0.52)';
-    c.lineWidth = 2;
-    for (let i = 0; i < 10; i++) {
-      let x = cx + (rand() - 0.4) * r * 1.1;
-      let y = cy + (rand() - 0.4) * r * 1.1;
-      c.beginPath();
-      c.moveTo(x, y);
-      for (let s = 0; s < 5; s++) {
-        x += (rand() - 0.35) * r * 0.24;
-        y += (rand() - 0.4) * r * 0.22;
-        c.lineTo(x, y);
-      }
-      c.stroke();
-    }
-  } else if (!spec.eclipse) {
-    for (let i = 0; i < 7; i++) {
-      const angle = rand() * TAU;
-      const dist = rand() * r * 0.65;
-      const cr = r * (0.05 + rand() * 0.1);
-      c.fillStyle = i % 2 === 0 ? spec.base[3] + '24' : spec.base[0] + '2c';
-      c.beginPath();
-      c.ellipse(cx + Math.cos(angle) * dist, cy + Math.sin(angle) * dist, cr * 1.35, cr * 0.8, -0.35, 0, TAU);
-      c.fill();
-    }
-  }
-
-  const term = c.createLinearGradient(cx - r * 0.72, cy - r * 0.72, cx + r * 0.68, cy + r * 0.68);
-  if (spec.eclipse) {
-    term.addColorStop(0, 'rgba(10, 14, 24, 0.38)');
-    term.addColorStop(0.28, 'rgba(8, 11, 20, 0.92)');
-    term.addColorStop(1, 'rgba(6, 9, 17, 0.98)');
-  } else {
-    term.addColorStop(0, 'rgba(8, 12, 22, 0)');
-    term.addColorStop(0.46, 'rgba(8, 12, 22, 0.14)');
-    term.addColorStop(0.72, 'rgba(7, 11, 21, 0.74)');
-    term.addColorStop(1, 'rgba(6, 9, 17, 0.94)');
-  }
-  c.fillStyle = term;
-  c.fillRect(cx - r, cy - r, r * 2, r * 2);
-
-  c.strokeStyle = spec.rim + (isCover ? '34' : '1c');
-  c.lineWidth = 1;
-  c.beginPath();
-  c.ellipse(cx, cy, r * 0.99, r * 0.36, -0.34, 0, TAU);
-  c.stroke();
-
-  c.strokeStyle = spec.rim + (spec.eclipse ? 'e0' : 'b8');
-  c.lineWidth = spec.eclipse ? 4 : 2.6;
-  c.beginPath();
-  c.arc(cx, cy, r - 1.2, Math.PI * 0.72, Math.PI * 1.72);
-  c.stroke();
-
-  if (!isCover) {
-    c.fillStyle = 'rgba(8, 12, 22, 0.24)';
-    c.fillRect(cx - r, cy - r, r * 2, r * 2);
-  }
-  c.restore();
-
-  drawRings(true);
-  return canvas;
-}
-
-const worldCache = SECTORS.map((spec) => ({
-  ...spec,
-  cover: null,
-  distant: null,
-}));
-
-export function loadPlanets(_inFlight, redraw) {
-  for (const world of worldCache) {
-    if (!world.cover) world.cover = buildWorldPlate(world, true);
-    if (!world.distant) world.distant = buildWorldPlate(world, false);
-  }
-  redraw?.();
-}
 
 export function getSector(index) {
   return SECTORS[Math.max(0, index) % SECTORS.length];
@@ -1346,453 +1182,68 @@ export function getSectorName(index) {
   return getSector(index).name;
 }
 
-// Seamless, razor-sharp layered nebula ribbons & orbital cartography (zero pixelation, zero mirror seams)
-const skyLayers = SECTORS.map((spec) => {
-  const rand = seededRandom(spec.seed + 313);
-  const ribbons = Array.from({ length: 7 }, (_, i) => ({
-    x: 0.1 + rand() * 0.8,
-    y: i / 7 + rand() * 0.1,
-    rx: 0.28 + rand() * 0.36,
-    ry: 0.16 + rand() * 0.22,
-    rot: (rand() - 0.5) * 1.1,
-    color: i % 3 === 0 ? spec.veilA : i % 3 === 1 ? spec.veilB : spec.veilC,
-  }));
-  const clusters = Array.from({ length: 10 }, () => ({
-    x: rand(),
-    y: rand(),
-    dots: Array.from({ length: 8 }, () => ({
-      dx: (rand() - 0.5) * 0.08,
-      dy: (rand() - 0.5) * 0.06,
-      s: 0.6 + rand() * 1.4,
-      a: 0.18 + rand() * 0.45,
-      warm: rand() < 0.32,
-    })),
-  }));
-  return { ribbons, clusters };
-});
+// Only keep the current sky and the incoming sector decoded. The surface and
+// its atmosphere share a transparent plate, so parallax costs one draw per body.
+const worlds = new Map();
 
-const nebulaTileCache = [];
-function getNebulaTile(idx) {
-  if (nebulaTileCache[idx]) return nebulaTileCache[idx];
-  const tw = 320;
-  const th = 480;
-  const c = document.createElement('canvas');
-  c.width = tw;
-  c.height = th;
-  const gctx = c.getContext('2d');
-  const layer = skyLayers[idx];
-  gctx.globalCompositeOperation = 'screen';
-  for (const rb of layer.ribbons) {
-    const cx = rb.x * tw;
-    const baseY = rb.y * th;
-    const rx = rb.rx * th;
-    const ry = rb.ry * th;
-    const midCol = rb.color.replace(/[\d.]+\)$/, '0.06)');
-    for (const wy of [baseY, baseY - th, baseY + th]) {
-      if (wy + ry < -30 || wy - ry > th + 30) continue;
-      for (const wx of [cx, cx - tw, cx + tw]) {
-        if (wx + rx < -30 || wx - rx > tw + 30) continue;
-        gctx.save();
-        gctx.translate(wx, wy);
-        gctx.rotate(rb.rot);
-        gctx.scale(1, ry / rx);
-        const g = gctx.createRadialGradient(0, 0, 0, 0, 0, rx);
-        g.addColorStop(0, rb.color);
-        g.addColorStop(0.55, midCol);
-        g.addColorStop(1, 'rgba(0,0,0,0)');
-        gctx.fillStyle = g;
-        gctx.beginPath();
-        gctx.arc(0, 0, rx, 0, TAU);
-        gctx.fill();
-        gctx.restore();
-      }
-    }
+export function loadWorld(index, redraw) {
+  const { world } = getSector(index);
+  if (!world) return;
+  if (worlds.has(world)) {
+    const active = worlds.get(world);
+    worlds.delete(world);
+    worlds.set(world, active);
+    return;
   }
-  nebulaTileCache[idx] = c;
-  return c;
+  if (worlds.size === 2) worlds.delete(worlds.keys().next().value);
+  const layers = {};
+  worlds.set(world, layers);
+  for (const layer of ['sky', 'planet']) {
+    const image = new Image();
+    image.decoding = 'async';
+    image.onload = () => {
+      layers[layer] = image;
+      redraw?.();
+    };
+    image.src = new URL('./worlds/' + world + (layer === 'sky' ? '-sky' : '') + '.webp', import.meta.url);
+  }
 }
 
-let cachedSkyKey = '';
-let cachedSkyGrad = null;
-
-export function drawSpaceBackdrop(ctx, w, h, travel, pan, sectorIndex, warpFactor = 0) {
-  const idx = Math.max(0, sectorIndex) % SECTORS.length;
-  const spec = SECTORS[idx];
-  const layer = skyLayers[idx];
-
-  // Cached deep sky base gradient (zero per-frame CanvasGradient allocations!)
-  const skyKey = `${idx}|${w | 0}|${h | 0}`;
-  if (skyKey !== cachedSkyKey || !cachedSkyGrad) {
-    cachedSkyKey = skyKey;
-    const grad = ctx.createLinearGradient(0, 0, w * 0.25, h);
-    grad.addColorStop(0, spec.skyTop);
-    grad.addColorStop(1, spec.skyBottom);
-    cachedSkyGrad = grad;
-  }
-  ctx.fillStyle = cachedSkyGrad;
+export function drawSpaceBackdrop(ctx, w, h, travel, pan, sectorIndex, warpFactor = 0, intro = false) {
+  const spec = getSector(sectorIndex);
+  const sky = worlds.get(spec.world)?.sky;
+  ctx.fillStyle = spec.skyTop;
   ctx.fillRect(0, 0, w, h);
+  if (!sky) return;
 
-  // Pre-baked seamless wrapping nebula clouds (2 GPU drawImage blits instead of 14 full-screen radial gradients!)
-  if (spec.dimension !== 'derelict' && spec.dimension !== 'pyreHulk') {
-    const tile = getNebulaTile(idx);
-    const tileH = Math.ceil(h * 1.5);
-    const offset = ((travel * 0.18) % tileH + tileH) % tileH;
-    const panX = Math.round(-pan * 0.08 * w);
-    ctx.save();
-    ctx.globalCompositeOperation = 'screen';
-    const y0 = offset - tileH;
-    ctx.drawImage(tile, panX - w * 0.1, y0, w * 1.2, tileH);
-    ctx.drawImage(tile, panX - w * 0.1, y0 + tileH, w * 1.2, tileH);
-    ctx.restore();
-  }
-
-  // Subtle editorial orbital telemetry arcs + bespoke dimension architecture for ALL 8 sectors!
-  const arcOffset = (travel * 0.09) % (h * 1.6);
+  // The texture repeats vertically. Use the same scale on both axes even in portrait.
+  const size = Math.ceil(Math.max(w * 1.08, h * 1.06));
+  const x = (w - size) / 2 - pan * w * 0.07;
+  const y = (travel * 0.045 + size * 0.85) % size - size;
   ctx.save();
-  ctx.strokeStyle = spec.arcColor;
-  ctx.lineWidth = 1;
-  if (spec.dimension === 'shipyard') {
-    // Pelagic Rim: drifting orbital shipyard solar arrays & distant docking ring stations (clean, zero vertical beams!)
-    const stY = ((travel * 0.09) % (h + 340)) - 170;
-    const stX = w * 0.84 - pan * 16;
-    ctx.save();
-    ctx.translate(stX, stY);
-    ctx.rotate(-0.18);
-    ctx.fillStyle = 'rgba(10, 24, 42, 0.56)';
-    ctx.strokeStyle = 'rgba(121, 227, 213, 0.24)';
-    ctx.fillRect(-58, -14, 116, 28);
-    ctx.strokeRect(-58, -14, 116, 28);
-    for (let gx = -44; gx <= 44; gx += 16) {
-      ctx.beginPath();
-      ctx.moveTo(gx, -14);
-      ctx.lineTo(gx, 14);
-      ctx.stroke();
-    }
-    ctx.fillStyle = '#8ceee0';
-    ctx.globalAlpha = 0.45 + 0.35 * Math.sin(travel * 0.04);
-    ctx.fillRect(-62, -2, 4, 4);
-    ctx.fillRect(58, -2, 4, 4);
-    ctx.restore();
-
-    const dockY = ((travel * 0.065 + h * 0.55) % (h + 380)) - 190;
-    const dockX = w * 0.18 - pan * 12;
-    ctx.save();
-    ctx.translate(dockX, dockY);
-    ctx.rotate(0.24);
-    ctx.strokeStyle = 'rgba(121, 227, 213, 0.18)';
-    ctx.lineWidth = 1.4;
-    ctx.beginPath();
-    ctx.arc(0, 0, 38, 0, TAU);
-    ctx.stroke();
-    ctx.setLineDash([8, 6]);
-    ctx.beginPath();
-    ctx.arc(0, 0, 52, 0, TAU);
-    ctx.stroke();
-    ctx.setLineDash([]);
-    ctx.restore();
-  } else if (spec.dimension === 'derelict' || spec.dimension === 'pyreHulk') {
-    // Deep void behind torn hull breaches (solid broken ship interior renders ABOVE stars!)
-    const voidGlow = ctx.createRadialGradient(w * 0.5, h * 0.45, 40, w * 0.5, h * 0.45, Math.max(w, h) * 0.7);
-    if (spec.dimension === 'pyreHulk') {
-      voidGlow.addColorStop(0, 'rgba(92, 32, 16, 0.22)');
-      voidGlow.addColorStop(0.55, 'rgba(34, 12, 8, 0.12)');
-      voidGlow.addColorStop(1, 'rgba(5, 2, 2, 0.46)');
-    } else {
-      voidGlow.addColorStop(0, 'rgba(38, 48, 64, 0.16)');
-      voidGlow.addColorStop(0.55, 'rgba(18, 22, 30, 0.08)');
-      voidGlow.addColorStop(1, 'rgba(2, 3, 6, 0.4)');
-    }
-    ctx.fillStyle = voidGlow;
-    ctx.fillRect(0, 0, w, h);
-  } else if (spec.dimension === 'caldera') {
-    // Caldera Belt: glowing volcanic magma cracks + rising glowing embers across deep forge space
-    const riftSpan = h + 320;
-    for (let i = 0; i < 3; i++) {
-      const ry = ((travel * (0.12 + i * 0.04) + i * (riftSpan / 3)) % riftSpan) - 160;
-      const rx = w * (i % 2 === 0 ? 0.16 : 0.82) - pan * (18 + i * 6);
-      ctx.save();
-      ctx.translate(rx, ry);
-      ctx.rotate(i % 2 === 0 ? 0.35 : -0.4);
-      ctx.fillStyle = 'rgba(28, 12, 16, 0.62)';
-      ctx.beginPath();
-      ctx.moveTo(-48, -32);
-      ctx.lineTo(42, -18);
-      ctx.lineTo(54, 24);
-      ctx.lineTo(-26, 40);
-      ctx.lineTo(-56, 8);
-      ctx.closePath();
-      ctx.fill();
-      ctx.strokeStyle = 'rgba(255, 134, 68, 0.38)';
-      ctx.lineWidth = 1.6;
-      ctx.beginPath();
-      ctx.moveTo(-36, -12);
-      ctx.lineTo(-4, 4);
-      ctx.lineTo(36, -4);
-      ctx.moveTo(-4, 4);
-      ctx.lineTo(14, 28);
-      ctx.stroke();
-      ctx.restore();
-    }
-    // Glowing volcanic embers drifting diagonally
-    ctx.fillStyle = 'rgba(255, 174, 92, 0.36)';
-    for (let i = 0; i < 16; i++) {
-      const ex = (((i * 0.173 + travel * 0.00035) % 1) + 1) % 1 * w;
-      const ey = ((h - ((travel * (0.28 + (i % 3) * 0.1) + i * 87) % h)) + h) % h;
-      ctx.fillRect(ex, ey, 2.4, 2.4);
-    }
-  } else if (spec.dimension === 'aurora') {
-    // Opal Expanse: drifting translucent space-crystal clusters & bioluminescent prismatic dust!
-    ctx.strokeStyle = 'rgba(216, 196, 255, 0.26)';
-    ctx.fillStyle = 'rgba(176, 136, 255, 0.06)';
-    ctx.lineWidth = 1.3;
-    for (let i = 0; i < 9; i++) {
-      const cx = (((i * 0.17 + 0.08 - pan * 0.05) % 1) + 1) % 1 * w;
-      const cy = ((travel * (0.14 + (i % 3) * 0.05) + i * 125) % (h + 120)) - 60;
-      const sz = 11 + (i % 3) * 7;
-      ctx.beginPath();
-      ctx.moveTo(cx, cy - sz);
-      ctx.lineTo(cx + sz * 0.65, cy);
-      ctx.lineTo(cx, cy + sz);
-      ctx.lineTo(cx - sz * 0.65, cy);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-    }
-    ctx.fillStyle = 'rgba(190, 232, 255, 0.32)';
-    for (let i = 0; i < 18; i++) {
-      const dx = (((i * 0.21 + travel * 0.0002) % 1) + 1) % 1 * w;
-      const dy = ((travel * (0.22 + (i % 4) * 0.05) + i * 91) % h);
-      ctx.fillRect(dx, dy, 2, 2);
-    }
-  } else if (spec.dimension === 'corona') {
-    // Eclipse Corona: blazing distant corona plasma rings & golden solar ember field (zero top-down sunbeam strips!)
-    ctx.strokeStyle = 'rgba(255, 194, 112, 0.18)';
-    ctx.lineWidth = 1.4;
-    for (let i = 0; i < 3; i++) {
-      const cy = ((travel * (0.08 + i * 0.03) + i * (h * 0.45)) % (h + 260)) - 130;
-      const cx = w * (i % 2 === 0 ? 0.24 : 0.76) - pan * 16;
-      const r = 44 + i * 18;
-      ctx.beginPath();
-      ctx.arc(cx, cy, r, -0.5, 1.4);
-      ctx.stroke();
-    }
-    ctx.fillStyle = 'rgba(255, 204, 122, 0.34)';
-    for (let i = 0; i < 20; i++) {
-      const ex = (((i * 0.137 + travel * 0.0005) % 1) + 1) % 1 * w;
-      const ey = ((travel * (0.3 + (i % 3) * 0.08) + i * 73) % h);
-      ctx.fillRect(ex, ey, 2.2, 2.2);
-    }
-  } else if (spec.dimension === 'rift') {
-    // Astral Rift: vivid hyper-dimensional perspective neon warp grid + floating diamond portals!
-    const gridSpacing = 52;
-    const gOff = (travel * 0.58) % gridSpacing;
-    ctx.strokeStyle = 'rgba(104, 245, 224, 0.14)';
-    for (let y = gOff; y < h; y += gridSpacing) {
-      ctx.beginPath();
-      ctx.moveTo(0, y);
-      ctx.lineTo(w, y);
-      ctx.stroke();
-    }
-    const cols = 7;
-    for (let i = 0; i <= cols; i++) {
-      const gx = (i / cols) * w - pan * 36;
-      ctx.beginPath();
-      ctx.moveTo(w * 0.5 + (gx - w * 0.5) * 0.52, 0);
-      ctx.lineTo(gx, h);
-      ctx.stroke();
-    }
-    // Pulsing rift portal diamonds
-    ctx.strokeStyle = 'rgba(196, 136, 255, 0.24)';
-    ctx.lineWidth = 1.6;
-    for (let i = 0; i < 3; i++) {
-      const py = ((travel * 0.15 + i * (h / 2.2)) % (h + 180)) - 90;
-      const px = w * (0.2 + i * 0.3) - pan * 14;
-      const pr = 24 + Math.sin(travel * 0.03 + i) * 5;
-      ctx.beginPath();
-      ctx.moveTo(px, py - pr);
-      ctx.lineTo(px + pr * 0.72, py);
-      ctx.lineTo(px, py + pr);
-      ctx.lineTo(px - pr * 0.72, py);
-      ctx.closePath();
-      ctx.stroke();
-    }
-  } else if (spec.dimension === 'cryo') {
-    // Cryo Nebula: drifting faceted ice crystals + diagonal freezing mist streaks
-    ctx.strokeStyle = 'rgba(196, 242, 255, 0.18)';
-    ctx.fillStyle = 'rgba(148, 224, 255, 0.05)';
-    for (let i = 0; i < 8; i++) {
-      const hx = (((i * 0.19 + 0.07 - pan * 0.06) % 1) + 1) % 1 * w;
-      const hy = ((travel * (0.16 + (i % 3) * 0.06) + i * 145) % (h + 140)) - 70;
-      const hr = 18 + (i % 3) * 16;
-      ctx.beginPath();
-      for (let k = 0; k < 6; k++) {
-        const a = (k * TAU) / 6 + travel * 0.0022 * (i % 2 ? 1 : -1);
-        if (k === 0) ctx.moveTo(hx + Math.cos(a) * hr, hy + Math.sin(a) * hr);
-        else ctx.lineTo(hx + Math.cos(a) * hr, hy + Math.sin(a) * hr);
-      }
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-    }
-  } else if (spec.dimension === 'graveyard') {
-    // Iron Graveyard: colossal broken orbital girder struts + shattered derelict rib cages!
-    ctx.strokeStyle = 'rgba(232, 174, 114, 0.2)';
-    ctx.lineWidth = 2.2;
-    const beamY = ((travel * 0.09) % (h + 380)) - 190;
-    ctx.beginPath();
-    ctx.moveTo(-20, beamY);
-    ctx.lineTo(w + 20, beamY + 130);
-    ctx.moveTo(-20, beamY + 20);
-    ctx.lineTo(w + 20, beamY + 150);
-    ctx.stroke();
-    // Cross-trusses along the giant girder
-    ctx.lineWidth = 1.2;
-    for (let t = 0.08; t < 0.96; t += 0.11) {
-      const gx = -20 + (w + 40) * t;
-      const gy = beamY + 130 * t;
-      ctx.beginPath();
-      ctx.moveTo(gx, gy);
-      ctx.lineTo(gx + 16, gy + 22);
-      ctx.stroke();
-    }
-    // Second opposing broken hull wreck rib
-    const ribY = ((travel * 0.06 + h * 0.5) % (h + 420)) - 210;
-    ctx.fillStyle = 'rgba(24, 18, 16, 0.62)';
-    ctx.strokeStyle = 'rgba(224, 162, 102, 0.24)';
-    ctx.beginPath();
-    ctx.moveTo(w * 0.72, ribY - 46);
-    ctx.lineTo(w * 0.94, ribY - 12);
-    ctx.lineTo(w * 0.88, ribY + 52);
-    ctx.lineTo(w * 0.66, ribY + 24);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-  } else if (spec.dimension === 'singularity') {
-    // Event Horizon: dramatic relativistic lensing arcs + stretched crimson-gold accretion bands
-    const lensSpan = h + 280;
-    ctx.lineWidth = 1.8;
-    for (let i = 0; i < 4; i++) {
-      const ly = ((travel * (0.12 + i * 0.035) + i * (lensSpan / 4)) % lensSpan) - 140;
-      ctx.strokeStyle = i % 2 === 0 ? 'rgba(255, 128, 118, 0.22)' : 'rgba(182, 110, 255, 0.18)';
-      ctx.beginPath();
-      ctx.ellipse(w * 0.5 - pan * (14 + i * 5), ly, w * (0.46 + i * 0.09), 48 + i * 18, -0.14, 0, TAU);
-      ctx.stroke();
-    }
-    ctx.lineWidth = 1;
-  }
-  if (spec.dimension !== 'derelict' && spec.dimension !== 'pyreHulk') {
-    ctx.strokeStyle = spec.arcColor;
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.arc(w * 0.86 - pan * 28, arcOffset - h * 0.2, Math.min(w, h) * 0.62, 0, TAU);
-    ctx.stroke();
-    ctx.setLineDash([4, 12]);
-    ctx.beginPath();
-    ctx.arc(w * 0.14 - pan * 18, ((arcOffset + h * 0.8) % (h * 1.6)) - h * 0.2, Math.min(w, h) * 0.44, 0, TAU);
-    ctx.stroke();
-    ctx.setLineDash([]);
-  }
+  ctx.globalAlpha = (intro ? 0.97 : 0.68) * (1 - 0.48 * warpFactor);
+  ctx.drawImage(sky, x, y, size, size);
+  if (y + size < h) ctx.drawImage(sky, x, y + size, size, size);
   ctx.restore();
-
-  // Ultra-distant deep-space megastructure & carrier silhouettes in deep parallax (pure atmospheric depth!)
-  if (warpFactor < 0.6 && spec.dimension !== 'derelict' && spec.dimension !== 'pyreHulk') {
-    const megaAlpha = (1 - warpFactor * 1.6) * 0.34;
-    const my1 = ((travel * 0.065 + idx * 230) % (h + 440)) - 220;
-    const mx1 = w * (idx % 2 === 0 ? 0.18 : 0.82) - pan * 14;
-    ctx.save();
-    ctx.globalAlpha = megaAlpha;
-    ctx.translate(mx1, my1);
-    ctx.rotate(idx % 2 === 0 ? 0.26 : -0.24);
-    // Distant orbital ring relay station silhouette
-    ctx.fillStyle = '#0c1628';
-    ctx.strokeStyle = spec.rim + '30';
-    ctx.lineWidth = 1;
-    ctx.fillRect(-72, -3, 144, 6);
-    ctx.fillRect(-16, -28, 32, 56);
-    ctx.beginPath();
-    ctx.ellipse(0, 0, 52, 16, 0, 0, TAU);
-    ctx.stroke();
-    // Tiny blinking distant nav beacon
-    if (Math.sin(travel * 0.04 + idx) > 0.25) {
-      ctx.fillStyle = spec.rim;
-      ctx.globalAlpha = megaAlpha * 1.6;
-      ctx.fillRect(-70, -1.5, 3, 3);
-      ctx.fillRect(67, -1.5, 3, 3);
-    }
-    ctx.restore();
-
-    const my2 = ((travel * 0.048 + h * 0.55 + idx * 170) % (h + 500)) - 250;
-    const mx2 = w * (idx % 2 === 0 ? 0.78 : 0.24) - pan * 10;
-    ctx.save();
-    ctx.globalAlpha = megaAlpha * 0.75;
-    ctx.translate(mx2, my2);
-    ctx.rotate(idx % 2 === 0 ? -0.18 : 0.22);
-    // Distant friendly dreadnought cruiser silhouette
-    ctx.fillStyle = '#0b1424';
-    ctx.beginPath();
-    ctx.moveTo(0, -64);
-    ctx.lineTo(18, -20);
-    ctx.lineTo(42, 18);
-    ctx.lineTo(24, 52);
-    ctx.lineTo(10, 44);
-    ctx.lineTo(0, 56);
-    ctx.lineTo(-10, 44);
-    ctx.lineTo(-24, 52);
-    ctx.lineTo(-42, 18);
-    ctx.lineTo(-18, -20);
-    ctx.closePath();
-    ctx.fill();
-    ctx.strokeStyle = spec.arcColor;
-    ctx.lineWidth = 1;
-    ctx.stroke();
-    ctx.restore();
-  }
-
-  // Crisp distant star clusters (subtle depth, fades cleanly during warp)
-  if (warpFactor < 0.7) {
-    const clusterAlpha = 1 - warpFactor * 1.2;
-    const cOffset = (travel * 0.14) % h;
-    for (const cl of layer.clusters) {
-      const bx = (((cl.x - pan * 0.05) % 1) + 1) % 1;
-      const by = (cl.y * h + cOffset) % h;
-      for (const dot of cl.dots) {
-        ctx.globalAlpha = dot.a * clusterAlpha;
-        ctx.fillStyle = dot.warm ? spec.starAccent : spec.starTint;
-        ctx.fillRect(bx * w + dot.dx * w, by + dot.dy * h, dot.s, dot.s);
-      }
-    }
-    ctx.globalAlpha = 1;
-  }
-}
-
-function paintGlobe(ctx, image, x, y, width) {
-  const height = (width * image.height) / image.width;
-  ctx.drawImage(image, x - width / 2, y - height / 2, width, height);
 }
 
 export function drawPlanets(ctx, w, h, distance, pan, intro, sectorIndex = 0) {
-  const idx = Math.max(0, sectorIndex) % SECTORS.length;
-  if (!intro && SECTORS[idx].noPlanets) return;
-  const world = worldCache[idx];
-  if (intro) {
-    if (world.cover) {
-      const portrait = w < h;
-      paintGlobe(
-        ctx,
-        world.cover,
-        w * (portrait ? 0.62 : 0.73),
-        h * (portrait ? 0.22 : 0.36),
-        Math.min(w * (portrait ? 0.8 : 0.5), h * (portrait ? 0.44 : 0.72)),
-      );
-    }
-    return;
-  }
-  if (!world.distant) return;
-  const t = ((distance / 2600 + 0.32) % 1.35);
-  const width = Math.min(w, h) * world.width * (0.94 + t * 0.14);
-  const x = w * world.lane + (t - 0.5) * width * 0.16 - pan * width * 0.1;
-  const y = h * (-0.28 + t * 1.05);
-  if (y - width / 2 < h && y + width / 2 > 0) paintGlobe(ctx, world.distant, x, y, width);
+  const spec = getSector(sectorIndex);
+  const planet = worlds.get(spec.world)?.planet;
+  if (!planet) return;
+  const portrait = w < h;
+  const width = intro ? Math.min(w * 1.48, h * 1.26) : Math.min(w, h) * spec.width;
+  const height = width * planet.height / planet.width;
+  const x = w * (intro ? (portrait ? 0.76 : 0.92) : spec.lane) - pan * width * 0.045;
+  // Wrap outside the viewport, including the outermost rings and atmosphere.
+  const span = h + height;
+  const y = intro
+    ? h * (portrait ? 0.18 : 0.36)
+    : (distance * 0.082 + height / 2 + h * 0.24) % span - height / 2;
+  ctx.save();
+  if (!intro) ctx.globalAlpha *= spec.dimension === 'singularity' ? 0.57 : 0.73;
+  ctx.drawImage(planet, x - width / 2, y - height / 2, width, height);
+  ctx.restore();
 }
 
 function derelictHash(n) {
@@ -1818,6 +1269,91 @@ function getGlowSprite(name, inner, mid, outer) {
   gc.fillRect(0, 0, s, s);
   glowSpriteCache[name] = c;
   return c;
+}
+
+// Recessed service bays, light strips and trunk lines move with the torn deck.
+// Bake at double resolution once per material, then clip through hull breaches.
+const deckTiles = new Map();
+function drawDeck(ctx, x, scroll, w, h, bayHeight, molten) {
+  let tile = deckTiles.get(molten);
+  if (!tile) {
+    tile = document.createElement('canvas');
+    tile.width = 640;
+    tile.height = bayHeight * 2;
+    const c = tile.getContext('2d');
+    c.scale(2, 2);
+    const edge = molten ? '#ea8144' : '#649cc6';
+    const light = molten ? '#ff863a' : '#6fdfff';
+    const metal = c.createLinearGradient(0, 0, 140, 40);
+    metal.addColorStop(0, edge + '24');
+    metal.addColorStop(0.36, edge + '0b');
+    metal.addColorStop(1, '#00040e50');
+    for (const side of [-1, 1]) {
+      c.save();
+      c.translate(160, 0);
+      c.scale(side, 1);
+      for (let row = 0; row < 3; row++) {
+        const bh = bayHeight / 3;
+        c.save();
+        c.translate(0, row * bh);
+        c.beginPath();
+        c.moveTo(5, 3);
+        c.lineTo(112, 3);
+        c.lineTo(134, 25);
+        c.lineTo(134, bh - 20);
+        c.lineTo(117, bh - 3);
+        c.lineTo(5, bh - 3);
+        c.closePath();
+        c.fillStyle = metal;
+        c.fill();
+        c.strokeStyle = '#040811bb';
+        c.lineWidth = 3;
+        c.stroke();
+        c.strokeStyle = edge + '38';
+        c.lineWidth = 0.8;
+        c.translate(0, 1.5);
+        c.stroke();
+        c.fillStyle = '#01051670';
+        c.fillRect(17, 15, 30, 14);
+        c.fillStyle = edge + '4c';
+        for (let i = 0; i < 6; i++) c.fillRect(20 + i * 4.3, 17, 2, 10);
+        for (const px of [12, 105]) {
+          for (const py of [8, bh - 11]) c.fillRect(px, py, 2, 2);
+        }
+        c.fillStyle = edge + '24';
+        c.fillRect(82, 12, 1, bh - 26);
+        c.fillRect(8, bh - 22, 74, 1);
+        c.restore();
+      }
+      c.fillStyle = '#0407139c';
+      c.fillRect(139, 0, 21, bayHeight);
+      for (const px of [141, 153]) {
+        c.fillStyle = edge + '44';
+        c.fillRect(px, 0, 2, bayHeight);
+        c.fillStyle = edge + '18';
+        c.fillRect(px + 2, 0, 3, bayHeight);
+      }
+      for (let y = 12; y < bayHeight; y += 42) {
+        c.fillStyle = '#070a12';
+        c.fillRect(136, y, 24, 7);
+        c.fillStyle = edge + '54';
+        c.fillRect(136, y, 24, 1);
+      }
+      c.shadowColor = light;
+      c.shadowBlur = 22;
+      c.fillStyle = light + 'af';
+      c.fillRect(147, 67, 2, 23);
+      c.fillRect(147, 94, 2, 5);
+      c.restore();
+    }
+    deckTiles.set(molten, tile);
+  }
+  const startX = x - Math.ceil(x / 320) * 320;
+  for (let bx = startX; bx < w; bx += 320) {
+    for (let by = scroll % bayHeight - bayHeight; by < h; by += bayHeight) {
+      ctx.drawImage(tile, bx, by, 320, bayHeight);
+    }
+  }
 }
 
 let derelictGradW = 0;
@@ -1908,6 +1444,7 @@ export function drawDerelictHull(ctx, w, h, travel, pan, warpFactor = 0) {
   // Dark weathered armored hull plating fill (cached gradient!)
   ctx.fillStyle = derelictDeckGrad;
   ctx.fillRect(0, 0, w, h);
+  drawDeck(ctx, deckX, scroll1, w, h, bayH, false);
 
   // Longitudinal armored floor plate seams + recessed spine trench
   ctx.fillStyle = '#090d14';
@@ -2349,6 +1886,7 @@ export function drawPyreHulk(ctx, w, h, travel, pan, warpFactor = 0) {
 
   ctx.fillStyle = pyreDeckGrad;
   ctx.fillRect(0, 0, w, h);
+  drawDeck(ctx, deckX, scroll1, w, h, bayH, true);
 
   // Twin glowing molten plasma conduits flanking the reactor shaft!
   for (const fx of [-0.31, 0.31]) {
@@ -2386,7 +1924,7 @@ export function drawPyreHulk(ctx, w, h, travel, pan, warpFactor = 0) {
     ctx.arc(tx, ty, tr, 0, TAU);
     ctx.fill();
     ctx.save();
-    ctx.globalAlpha = visAlpha * (0.34 + 0.16 * Math.sin(travel * 0.04 + id));
+    ctx.globalAlpha = visAlpha * (0.78 + 0.14 * Math.sin(travel * 0.04 + id));
     ctx.drawImage(magmaGlow, tx - tr * 1.1, ty - tr * 1.1, tr * 2.2, tr * 2.2);
     ctx.restore();
 
@@ -2395,20 +1933,26 @@ export function drawPyreHulk(ctx, w, h, travel, pan, warpFactor = 0) {
     ctx.translate(tx, ty);
     ctx.rotate(spin);
     for (let b = 0; b < 6; b++) {
-      if (jammed && b === 2) continue;
       ctx.rotate(TAU / 6);
+      if (jammed && b === 2) continue;
       ctx.fillStyle = '#261410';
       ctx.strokeStyle = 'rgba(168, 98, 62, 0.38)';
       ctx.lineWidth = 1.5;
       ctx.beginPath();
       ctx.moveTo(12, -10);
-      ctx.lineTo(tr - 6, -18);
-      ctx.lineTo(tr - 3, 12);
+      ctx.quadraticCurveTo(tr * 0.7, -tr * 0.45, tr - 10, -tr * 0.3);
+      ctx.lineTo(tr - 4, -2);
       ctx.lineTo(12, 8);
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
     }
+    ctx.strokeStyle = '#ff8e4380';
+    ctx.setLineDash([4, 6]);
+    ctx.beginPath();
+    ctx.arc(0, 0, tr - 5, 0, TAU);
+    ctx.stroke();
+    ctx.setLineDash([]);
     // Central turbine hub cap
     ctx.fillStyle = '#180c09';
     ctx.strokeStyle = 'rgba(255, 148, 68, 0.42)';

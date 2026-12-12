@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 748 118" fill-rule="evenodd">
+  <defs>
+    <linearGradient id="ceramic" x2="0" y2="100%">
+      <stop stop-color="#fffef1"/>
+      <stop offset="1" stop-color="#f7e6c1"/>
+    </linearGradient>
+    <path id="orbit" d="M25 0H77L94 17V68L74 88H17L0 71V22ZM33 21L25 29V61L31 67H62L69 60V27L63 21Z"/>
+  </defs>
+  <g transform="translate(23 15) skewX(-14)" fill="url(#ceramic)">
+    <path d="M0 0H25V66H72V88H0Z"/>
+    <use href="#orbit" x="79"/>
+    <path d="M181 0H206L213 53L233 0H256L264 53L284 0H310L273 88H246L239 41L220 88H191Z"/>
+    <use href="#orbit" x="338"/>
+    <path d="M442 88V0H515L532 17V42L515 59H508L532 88H500L476 56V43H502L507 38V26L502 21H467V88Z"/>
+    <path d="M542 0H615L629 14V32L618 43L631 54V73L616 88H542ZM567 20V35H600L604 31V24L600 20ZM567 53V68H601L606 64V57L601 53Z" transform="translate(67.75 0) scale(.875 1)"/>
+    <path d="M629 0H654V88H629ZM662 0H742V21H715V88H690V21H662Z" transform="translate(117.5 0) scale(.812 1)"/>
+  </g>
+  <path d="M360 48C266 124 364 130 467 34C391 98 294 124 360 48" fill="#75eddb"/>
+  <path d="M452 0L453 13L465 16L451 20L445 34L444 21L432 18L446 14Z" fill="#75eddb"/>
+</svg>

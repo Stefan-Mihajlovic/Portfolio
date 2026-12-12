@@ -1,6 +1,3 @@
-// Reworked High-Craft Ink-and-Enamel Aerospace Enemy Renderers (All 21 Classic + 4 New = 25 Enemies!)
-// Matches the layered vector-plate aesthetic of the player ships & redesigned bosses.
-
 const TAU = Math.PI * 2;
 const INK = '#0b1220';
 const PAPER = '#f6eedc';
@@ -135,18 +132,27 @@ export function drawEnergyBeam(ctx, x1, y1, x2, y2, hw = 7, color = '#ff5468', a
 }
 
 const gradCacheByCtx = new WeakMap();
-function grad(ctx, hi, mid, lo, x0 = -18, y0 = -18, x1 = 18, y1 = 18) {
+function grad(ctx, hi, mid, lo, exhaust = false) {
   let map = gradCacheByCtx.get(ctx);
   if (!map) {
     map = new Map();
     gradCacheByCtx.set(ctx, map);
   }
-  const key = `${hi}|${mid}|${lo}|${x0}|${y0}|${x1}|${y1}`;
+  const key = `${hi}|${mid}|${lo}|${exhaust}`;
   let g = map.get(key);
   if (!g) {
-    g = ctx.createLinearGradient(x0, y0, x1, y1);
+    g = exhaust ? ctx.createLinearGradient(0, 0, 0, -1) : ctx.createLinearGradient(-18, -18, 18, 18);
     g.addColorStop(0, hi);
-    g.addColorStop(0.45, mid);
+    if (exhaust) {
+      g.addColorStop(0.36, mid);
+    } else {
+      g.addColorStop(0.31, mid);
+      g.addColorStop(0.39, hi);
+      g.addColorStop(0.41, mid);
+      g.addColorStop(0.62, mid);
+      g.addColorStop(0.65, lo);
+      g.addColorStop(0.84, mid);
+    }
     g.addColorStop(1, lo);
     map.set(key, g);
   }
@@ -155,22 +161,21 @@ function grad(ctx, hi, mid, lo, x0 = -18, y0 = -18, x1 = 18, y1 = 18) {
 
 function flame(ctx, x, y, w, len, col, age) {
   const f = 0.8 + 0.2 * Math.sin((age || 0) * 34 + x);
-  const L = len * f;
+  const L = len * f * 1.35;
   ctx.save();
   ctx.translate(x, y);
-  ctx.fillStyle = col;
+  ctx.scale(w, L);
+  ctx.fillStyle = grad(ctx, '#fffeed', col, col + '00', true);
   ctx.beginPath();
-  ctx.moveTo(-w * 0.5, 0);
-  ctx.quadraticCurveTo(0, -L * 0.7, 0, -L);
-  ctx.quadraticCurveTo(0, -L * 0.7, w * 0.5, 0);
-  ctx.closePath();
+  ctx.moveTo(-0.55, 0.1);
+  ctx.quadraticCurveTo(-0.32, -0.6, 0, -1);
+  ctx.quadraticCurveTo(0.32, -0.6, 0.55, 0.1);
   ctx.fill();
   ctx.fillStyle = '#fff9e8';
   ctx.beginPath();
-  ctx.moveTo(-w * 0.24, 0);
-  ctx.lineTo(0, -L * 0.55);
-  ctx.lineTo(w * 0.24, 0);
-  ctx.closePath();
+  ctx.moveTo(-0.26, 0);
+  ctx.lineTo(0, -0.52);
+  ctx.lineTo(0.26, 0);
   ctx.fill();
   ctx.restore();
 }
@@ -202,6 +207,8 @@ function visor(ctx, x, y, w, h, col) {
     null,
     0,
   );
+  ctx.fillStyle = '#fffcec';
+  ctx.fillRect(x - w * 0.16, y - h * 0.16, w * 0.32, h * 0.29);
   ctx.fillStyle = 'rgba(255,255,255,0.72)';
   ctx.beginPath();
   ctx.moveTo(x - w * 0.22, y - h * 0.16);
@@ -231,129 +238,113 @@ function hazard(ctx, x, y, w, h, col = '#f5be58') {
   ctx.restore();
 }
 
+// Mirror the cheek plates and wing inlays once when the module loads.
+function pair(path) {
+  const panel = new Path2D(path);
+  const panels = new Path2D(panel);
+  panels.addPath(panel, new DOMMatrix().scale(-1, 1));
+  return panels;
+}
+
+const trim = {
+  raider: [
+    ['#5a2034', pair('M4 -9 9 -4 18 -8 13 4 7 10 4 7Z')],
+    ['#ffcdbc', pair('M8 -5 19 -11 15 -4 10 0Z')],
+    ['#8c3750', pair('M19 -10 21 -12 18 5 12 9 16 1Z')],
+    ['#ffeec7', pair('M20 -10 21 -11 18 2 17 3Z M5 -9 8 -7 8 -4 4 -6Z')],
+  ],
+  kite: [
+    ['#582243', pair('M4 -3 12 -13 15 -4 11 7 5 10Z')],
+    ['#ffe0ee', pair('M7 -6 12 -16 13 -10 9 -3Z M16 -6 19 0 15 4Z')],
+    ['#ff75aa', pair('M10 0 13 -5 12 2 8 6Z')],
+  ],
+  lancer: [
+    [INK, pair('M4 -10 8 -14 12 -7 8 9 5 16Z')],
+    [PAPER, pair('M8 -10 14 -16 11 -4 8 4Z M5 7 7 4 4 16Z')],
+    ['#ff973a', pair('M6 -9 8 -10 7 -2 5 1Z')],
+  ],
+  gunship: [
+    [INK, pair('M9 -8 15 -16 22 -9 23 10 15 17 10 8Z')],
+    ['#773747', pair('M12 -6 16 -12 20 -8 20 3 13 5Z')],
+    ['#ffc292', pair('M11 -6 15 -14 22 -9 17 -9 13 -3Z')],
+    [PAPER, pair('M15 -12 20 -10 16 -5 14 -5Z')],
+    ['#ff9850', pair('M15 11 20 9 18 13 16 14Z')],
+  ],
+};
+
+function flightTrim(ctx, kind) {
+  for (const [color, path] of trim[kind]) {
+    ctx.fillStyle = color;
+    ctx.fill(path);
+  }
+}
+
 function drawFoeBody(ctx, e, sectorIndex, flashPass = false) {
   const sec = SECTOR_ACCENTS[sectorIndex % SECTOR_ACCENTS.length];
   const age = e.age || 0;
   const charge = e.fireIn < 0.6 && e.fireIn >= 0 && e.kind !== 'courier' ? 1 - e.fireIn / 0.6 : 0;
 
   // When flashPass is true, paint ONLY the exact ship silhouette in crisp cream-white (no ugly circle!)
-  const fPoly = (pts, fill, stroke = INK, lw = 2.0) =>
-    flashPass ? poly(ctx, pts, '#fff5de', '#fff5de', Math.max(0.8, lw * 0.5)) : poly(ctx, pts, fill, stroke, lw);
+  const fPoly = (pts, fill, stroke = INK, lw = 2) => {
+    if (flashPass) return poly(ctx, pts, '#fff5de', '#fff5de', Math.max(0.8, lw * 0.5));
+    // Dark outer keyline against bright worlds, with a thin lip of reflected light.
+    poly(ctx, pts, fill, stroke, lw + 0.5);
+    ctx.lineWidth = 0.65;
+    ctx.strokeStyle = '#fff0d856';
+    ctx.stroke();
+  };
   const fGrad = (hi, mid, lo, useSec = true) =>
     flashPass ? '#fff5de' : useSec && sec ? grad(ctx, sec.hi, sec.mid, sec.lo) : grad(ctx, hi, mid, lo);
 
   if (e.kind === 'raider') {
     if (!flashPass) {
-      flame(ctx, -6, -11, 5, 10, '#ff8c59', age);
-      flame(ctx, 6, -11, 5, 10, '#ff8c59', age);
+      flame(ctx, -6, -10, 5, 12, '#ff7649', age);
+      flame(ctx, 6, -10, 5, 12, '#ff7649', age);
     }
-    fPoly(
-      [
-        [-22, -11],
-        [-7, -5],
-        [0, -15],
-        [7, -5],
-        [22, -11],
-        [18, 10],
-        [7, 7],
-        [0, 20],
-        [-7, 7],
-        [-18, 10],
-      ],
-      fGrad('#f08a6c', '#d96450', '#6e3244'),
-      INK,
-      2.2,
-    );
+    fPoly([[-23,-15],[-11,-8],[-7,-13],[0,-10],[7,-13],[11,-8],[23,-15],
+      [20,5],[12,13],[9,6],[5,11],[0,21],[-5,11],[-9,6],[-12,13],[-20,5]],
+      fGrad('#ffb674', '#fa5344', '#811738'));
     if (flashPass) return;
-    poly(ctx, [[-17, -7], [-5, 2], [0, 13], [5, 2], [17, -7], [8, 1], [0, 6], [-8, 1]], '#472638', INK, 1.1);
-    poly(ctx, [[-18, -8], [-11, -5], [-14, 3], [-19, 0]], 'rgba(250,241,214,0.72)', null, 0);
-    poly(ctx, [[18, -8], [11, -5], [14, 3], [19, 0]], 'rgba(250,241,214,0.72)', null, 0);
-    visor(ctx, 0, 4, 8, 7, charge > 0 ? '#fff5dc' : '#ffbe78');
+    flightTrim(ctx, e.kind);
+    poly(ctx, [[0,-8],[6,1],[0,15],[-6,1]], '#451831', INK, 1);
+    visor(ctx, 0, 2, 13, 8, charge > 0 ? '#fff5dc' : '#ffb553');
   } else if (e.kind === 'kite') {
-    if (!flashPass) flame(ctx, 0, -17, 6, 12, '#ff9878', age);
-    fPoly(
-      [
-        [0, 22],
-        [-20, 1],
-        [-12, -17],
-        [-4, -7],
-        [0, -20],
-        [4, -7],
-        [12, -17],
-        [20, 1],
-      ],
-      fGrad('#ebb0c2', '#cf8299', '#5e394e'),
-      INK,
-      2.1,
-    );
+    if (!flashPass) flame(ctx, 0, -14, 6, 14, '#ff779a', age);
+    fPoly([[0,21],[-9,12],[-21,2],[-12,-19],[-6,-7],[0,-17],[6,-7],[12,-19],
+      [21,2],[9,12]], fGrad('#ffbfce', '#fc669d', '#6d2859'));
     if (flashPass) return;
-    poly(ctx, [[-15, 0], [-4, 6], [0, 15], [4, 6], [15, 0], [5, 1], [0, -8], [-5, 1]], '#4a2c40', INK, 1.1);
-    poly(ctx, [[-16, 1], [-10, -12], [-7, -8], [-11, 2]], 'rgba(250,241,214,0.72)', null, 0);
-    poly(ctx, [[16, 1], [10, -12], [7, -8], [11, 2]], 'rgba(250,241,214,0.72)', null, 0);
-    visor(ctx, 0, 2, 7, 8, charge > 0 ? '#fff8e0' : '#ffcf8f');
+    flightTrim(ctx, e.kind);
+    poly(ctx, [[0,-9],[6,1],[0,16],[-6,1]], '#68234d', INK, 1.3);
+    visor(ctx, 0, 2, 9, 10, charge > 0 ? '#fff8e0' : '#ffcc88');
   } else if (e.kind === 'lancer') {
     const diving = e.locked && e.fireIn <= 0;
     if (!flashPass) {
-      flame(ctx, -6, -15, 5, diving ? 24 : 11, diving ? '#ffe6a8' : '#ff9a62', age);
-      flame(ctx, 6, -15, 5, diving ? 24 : 11, diving ? '#ffe6a8' : '#ff9a62', age);
+      const jet = diving ? '#ffe6a8' : '#ff9a62';
+      flame(ctx, -6, -10, 5, diving ? 26 : 14, jet, age);
+      flame(ctx, 6, -10, 5, diving ? 26 : 14, jet, age);
     }
-    fPoly(
-      [
-        [0, 27],
-        [-9, 10],
-        [-16, -15],
-        [-6, -7],
-        [0, -22],
-        [6, -7],
-        [16, -15],
-        [9, 10],
-      ],
-      fGrad('#f7b586', '#e68c5c', '#7d3844'),
-      INK,
-      2.2,
-    );
+    fPoly([[0,27],[-7,12],[-16,-19],[-7,-11],[0,-21],[7,-11],[16,-19],[7,12]],
+      fGrad('#ffc580', '#ff893c', '#9c2730'));
     if (flashPass) return;
-    poly(ctx, [[0, 20], [-5, 5], [0, -13], [5, 5]], '#592634', INK, 1.2);
-    poly(ctx, [[-13, -12], [-7, 6], [-10, 4], [-14, -8]], 'rgba(250,241,214,0.78)', null, 0);
-    poly(ctx, [[13, -12], [7, 6], [10, 4], [14, -8]], 'rgba(250,241,214,0.78)', null, 0);
-    visor(ctx, 0, 5, 6, 9, diving ? '#ffffff' : '#ffd285');
+    flightTrim(ctx, e.kind);
+    poly(ctx, [[0,21],[-5,2],[0,-15],[5,2]], '#522039', INK, 1.1);
+    visor(ctx, 0, 2, 8, 12, diving ? '#ffffff' : '#ffdf8a');
   } else if (e.kind === 'gunship') {
     if (!flashPass) {
-      flame(ctx, -14, -15, 6, 12, '#ff8e59', age);
-      flame(ctx, 14, -15, 6, 12, '#ff8e59', age);
+      flame(ctx, -14, -15, 7, 14, '#ff8e59', age);
+      flame(ctx, 14, -15, 7, 14, '#ff8e59', age);
     }
-    fPoly(
-      [
-        [-24, -10],
-        [-15, -17],
-        [-6, -12],
-        [0, -18],
-        [6, -12],
-        [15, -17],
-        [24, -10],
-        [25, 11],
-        [16, 17],
-        [10, 7],
-        [5, 11],
-        [3, 20],
-        [-3, 20],
-        [-5, 11],
-        [-10, 7],
-        [-16, 17],
-        [-25, 11],
-      ],
-      fGrad('#db8f6a', '#b86246', '#54323f'),
-      INK,
-      2.3,
-    );
+    fPoly([[-24,-10],[-15,-18],[-7,-12],[0,-17],[7,-12],[15,-18],[24,-10],
+      [26,9],[16,19],[9,9],[5,12],[3,20],[-3,20],[-5,12],[-9,9],[-16,19],[-26,9]],
+      fGrad('#ffb478', '#db6343', '#691f37'));
     if (flashPass) return;
-    poly(ctx, [[-21, -8], [-14, -13], [-12, 8], [-21, 9]], '#4c2d3b', INK, 1.2);
-    poly(ctx, [[21, -8], [14, -13], [12, 8], [21, 9]], '#4c2d3b', INK, 1.2);
-    hazard(ctx, -20, 4, 8, 3.5);
-    hazard(ctx, 12, 4, 8, 3.5);
-    poly(ctx, [[-19, -7], [-14, -11], [-15, -4], [-19, -3]], PAPER, null, 0);
-    poly(ctx, [[19, -7], [14, -11], [15, -4], [19, -3]], PAPER, null, 0);
-    visor(ctx, 0, -2, 11, 8, charge > 0 ? '#fff6dc' : '#ffad69');
+    flightTrim(ctx, e.kind);
+    hazard(ctx, -20, 5, 8, 3.5);
+    hazard(ctx, 12, 5, 8, 3.5);
+    poly(ctx, [[0,-12],[9,-5],[6,5],[0,15],[-6,5],[-9,-5]], '#50283b', INK, 1.25);
+    visor(ctx, 0, -2, 15, 9, charge > 0 ? '#fff6dc' : '#ffad69');
+    ctx.fillStyle = '#ffad62';
+    ctx.fillRect(-2, 6, 4, 2);
   } else if (e.kind === 'prism') {
     if (!flashPass) {
       ctx.save();
@@ -373,6 +364,12 @@ function drawFoeBody(ctx, e, sectorIndex, flashPass = false) {
     poly(ctx, [[0, -21], [18, -7], [18, 7], [0, 21]], 'rgba(18, 14, 40, 0.28)', null, 0);
     poly(ctx, [[0, -14], [11, -5], [11, 5], [0, 14], [-11, 5], [-11, -5]], '#302454', INK, 1.4);
     poly(ctx, [[0, -16], [-11, -6], [-4, -4]], 'rgba(255,255,255,0.65)', null, 0);
+    for (let i = 0; i < 6; i++) {
+      ctx.save();
+      ctx.rotate(i * TAU / 6);
+      poly(ctx, [[0,-16],[4,-12],[0,-7],[-2,-12]], i % 2 ? '#b988ff' : '#f4dfff', null);
+      ctx.restore();
+    }
     ctx.fillStyle = charge > 0 ? '#ffffff' : '#e6d6ff';
     ctx.beginPath();
     ctx.arc(0, 0, 4.5 + charge * 3, 0, TAU);
@@ -415,7 +412,9 @@ function drawFoeBody(ctx, e, sectorIndex, flashPass = false) {
     poly(ctx, [[20, -6], [12, -14], [6, -12], [15, -3]], PAPER, null, 0);
     poly(ctx, [[-19, 10], [-9, 16], [-11, 19], [-21, 13]], '#8cf5e8', INK, 1);
     poly(ctx, [[19, 10], [9, 16], [11, 19], [21, 13]], '#8cf5e8', INK, 1);
-    visor(ctx, 0, 1, 14, 8, '#8cf5ff');
+    poly(ctx, [[-14,3],[0,10],[14,3],[10,12],[0,17],[-10,12]], '#558fa8', INK, 1.2);
+    poly(ctx, [[-10,7],[0,11],[10,7],[0,14]], '#92fff5', null);
+    visor(ctx, 0, 0, 16, 9, '#8cf5ff');
   } else if (e.kind === 'swarmpod') {
     const pulse = 0.55 + 0.45 * Math.sin(age * 10);
     fPoly([[0, -22], [20, -11], [20, 11], [0, 22], [-20, 11], [-20, -11]], fGrad('#a87fb8', '#754f85', '#342145', false), INK, 2.3);
@@ -466,6 +465,9 @@ function drawFoeBody(ctx, e, sectorIndex, flashPass = false) {
     poly(ctx, [[-15, -9], [-11, -15], [-9, -6], [-13, -4]], PAPER, null, 0);
     poly(ctx, [[15, -9], [11, -15], [9, -6], [13, -4]], PAPER, null, 0);
     const locked = (e.aimLock || 0) > 0;
+    poly(ctx, [[0,-13],[8,-5],[5,4],[0,9],[-5,4],[-8,-5]], '#461229', INK, 1);
+    ctx.fillStyle = '#ff8993';
+    ctx.fillRect(-1, 7, 2, 13);
     ctx.fillStyle = locked ? '#ffffff' : '#ff5468';
     ctx.beginPath();
     ctx.arc(0, 2, locked ? 4.4 : 3.2, 0, TAU);

@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 60" preserveAspectRatio="none">
+  <g id="rush">
+    <path fill="#d7391580" d="M0 4 38 20 21 19 58 31 27 35 42 39 0 55Z"/>
+    <path fill="#ffdb77" d="M0 11 26 23 9 21 42 31 18 33 27 36 0 49Z"/>
+    <path fill="#fffbd7" d="M0 21 25 30 0 38Z M35 13 50 20 42 19Z M45 43 57 40 50 44Z"/>
+  </g>
+  <use href="#rush" transform="translate(300 0) scale(-1 1)"/>
+</svg>

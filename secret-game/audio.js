@@ -1494,80 +1494,80 @@ export function createFlightAudio() {
     setTimeout(() => b.disconnect(), 600);
   }
 
-  function overclockOn() {
-    if (!volume || sfxMuted || sfxVolume <= 0 || !init()) return;
+  // A second selection fades out the previous mechanism, including its queued
+  // clicks. All cues run through the player's effects gain and mute controls.
+  const cueChannels = new Map();
+  function cue(channel, duration) {
+    if (!volume || sfxMuted || sfxVolume <= 0 || !init()) return null;
     ctx.resume().catch(() => {});
-
-    // Separate saturated low-end growl bus from clean high-voltage sheen (zero muddy clash!)
-    const dirtyIn = ctx.createGain();
-    const shaper = ctx.createWaveShaper();
-    const dirtyFilter = ctx.createBiquadFilter();
-    const dirtyOut = ctx.createGain();
-    const cleanOut = ctx.createGain();
-
-    const curve = new Float32Array(256);
-    for (let i = 0; i < 256; i++) {
-      const x = i / 127.5 - 1;
-      curve[i] = Math.tanh(x * 2.6);
-    }
-    shaper.curve = curve;
-    shaper.oversample = '2x';
-
     const t = ctx.currentTime;
-    dirtyFilter.type = 'lowpass';
-    dirtyFilter.Q.value = 3.2;
-    dirtyFilter.frequency.setValueAtTime(260, t);
-    dirtyFilter.frequency.exponentialRampToValueAtTime(2400, t + 0.14);
-    dirtyFilter.frequency.exponentialRampToValueAtTime(520, t + 0.38);
-    dirtyOut.gain.value = 0.62;
-    cleanOut.gain.value = 0.72;
-
-    dirtyIn.connect(shaper).connect(dirtyFilter).connect(dirtyOut).connect(sfxMaster);
-    cleanOut.connect(sfxMaster);
-
-    // 1. Tight mechanical ignition punch + crisp spark snap (instant tactile hit)
-    sfxVoice(t, 0.16, 'sine', 190, 48, 0.58, 0.002, 800, 0, 0, cleanOut);
-    sfxVoice(t, 0.065, 'noise', 0, 0, 0.34, 0.002, 3600, 0, 0, cleanOut);
-
-    // 2. Angry dark power-fifth reactor growl (D2 + A2 revving fiercely up to G2 + D3)
-    sfxVoice(t + 0.01, 0.36, 'sawtooth', 73.4, 98.0, 0.34, 0.012, 3200, -0.22, 0, dirtyIn);
-    sfxVoice(t + 0.01, 0.36, 'sawtooth', 74.2, 99.1, 0.28, 0.012, 3200, 0.22, 0, dirtyIn);
-    sfxVoice(t + 0.02, 0.34, 'sawtooth', 110.0, 146.8, 0.24, 0.015, 3200, 0, 0, dirtyIn);
-
-    // 3. Sleek dark metallic blade-lock sheen on top (clean, un-muddied tension!)
-    sfxVoice(t + 0.055, 0.24, 'plasma', 392, 587, 0.13, 0.008, 4200, 0, 0, cleanOut);
-    sfxVoice(t + 0.11, 0.19, 'triangle', 587, 554, 0.11, 0.005, 3800, 0, 0, cleanOut);
-
+    const old = cueChannels.get(channel);
+    if (old) old.gain.setTargetAtTime(0, t, 0.012);
+    const bus = ctx.createGain();
+    bus.connect(sfxMaster);
+    cueChannels.set(channel, bus);
     setTimeout(() => {
-      for (const n of [dirtyIn, shaper, dirtyFilter, dirtyOut, cleanOut]) n.disconnect();
-    }, 650);
+      if (cueChannels.get(channel) === bus) cueChannels.delete(channel);
+      bus.disconnect();
+    }, duration * 1000 + 120);
+    return (delay, len, shape, from, to, level, cutoff, pan = 0, attack = .002) =>
+      sfxVoice(t + delay, len, shape, from, to, level, attack, cutoff, pan, 0, bus);
+  }
+
+  function uiInstall(part, id) {
+    const play = cue('install', .62);
+    if (!play) return;
+    const pitch = [1.12, 1, .93, .86][id] || 1;
+    const latch = (at, pan, base) => {
+      const f = base * pitch;
+      play(at, .11, 'triangle', f * 1.65, f * .46, .25, 1100, pan);
+      play(at, .064, 'noise', 0, 0, .32, 2300 * pitch, pan);
+      play(at + .016, .12, 'sine', f * 5.82, f * 5.77, .057, 4400, pan);
+      play(at + .03, .055, 'noise', 0, 0, .17, 5600, pan);
+    };
+    play(0, .18, 'noise', 0, 0, .17, 1900, -.14, .038);
+    if (part === 'wings') {
+      play(0, .16, 'triangle', 230, 520, .095, 1100, 0, .06);
+      latch(.094, -.62, 188);
+      latch(.156, .62, 180);
+    } else if (part === 'engine') {
+      latch(.065, 0, 128);
+      play(.08, .46, 'sine', 54, 139 * pitch, .26, 600, 0, .095);
+      play(.09, .36, 'triangle', 114, 330 * pitch, .13, 1000, .17, .11);
+      play(.1, .39, 'noise', 0, 0, .16, 1200, -.15, .1);
+    } else {
+      play(.005, .17, 'sawtooth', 85, 54, .095, 500, 0, .042);
+      latch(.09, -.14, 138);
+      play(.1, .3, 'sine', 122, 45, .33, 540);
+      play(.162, .085, 'noise', 0, 0, .18, 1160, .24);
+    }
+  }
+
+  function overclockOn() {
+    const play = cue('clock', 1.15);
+    if (!play) return;
+    // A mechanical detent, rising twin turbines and a resolving fifth.
+    play(0, .073, 'noise', 0, 0, .27, 3800);
+    play(0, .16, 'triangle', 224, 65, .28, 960);
+    for (const side of [-1, 1]) {
+      play(.017, .42, 'triangle', 68 + side, 294 + side * 2, .17, 1800, side * .41, .235);
+      play(.04, .38, 'noise', 0, 0, .13, 3200, side * .55, .21);
+    }
+    play(.225, .52, 'sine', 132, 42, .38, 530);
+    play(.235, .45, 'plasma', 146.83, 147, .15, 1800, -.11);
+    play(.255, .38, 'noise', 0, 0, .21, 1300, .12);
+    play(.266, .56, 'triangle', 440, 440, .102, 2400, .32, .014);
+    play(.316, .66, 'sine', 587.33, 587.33, .084, 2200, -.32, .012);
+    play(.415, .55, 'sine', 880, 880, .036, 3200, .48);
   }
 
   function overclockOff() {
-    if (!volume || sfxMuted || sfxVolume <= 0 || !init()) return;
-    ctx.resume().catch(() => {});
-    const bus = ctx.createGain();
-    const lp = ctx.createBiquadFilter();
-    const t = ctx.currentTime;
-    lp.type = 'lowpass';
-    lp.Q.value = 1.6;
-    lp.frequency.setValueAtTime(1600, t);
-    lp.frequency.exponentialRampToValueAtTime(220, t + 0.28);
-    bus.gain.value = 0.72;
-    bus.connect(lp).connect(sfxMaster);
-
-    // 1. Crisp mechanical unlatch click
-    sfxVoice(t, 0.055, 'triangle', 340, 145, 0.28, 0.002, 2400, 0, 0, bus);
-    // 2. Smooth reactor power-down turbine drop
-    sfxVoice(t + 0.01, 0.28, 'sawtooth', 146.8, 65.4, 0.22, 0.008, 1600, -0.18, 0, bus);
-    sfxVoice(t + 0.01, 0.28, 'sine', 110.0, 52.0, 0.34, 0.006, 900, 0.18, 0, bus);
-    // 3. Brief airy pressure-vent release
-    sfxVoice(t + 0.02, 0.16, 'noise', 0, 0, 0.18, 0.01, 2200, 0, 0, bus);
-
-    setTimeout(() => {
-      bus.disconnect();
-      lp.disconnect();
-    }, 500);
+    const play = cue('clock', .56);
+    if (!play) return;
+    play(0, .08, 'noise', 0, 0, .22, 2200);
+    play(.012, .35, 'triangle', 294, 69, .18, 1220, -.16, .015);
+    play(.03, .38, 'noise', 0, 0, .17, 1650, .16, .06);
+    play(.14, .21, 'sine', 147, 51, .26, 620);
   }
 
   function uiClick() {
@@ -1895,6 +1895,7 @@ export function createFlightAudio() {
     uiLaunch,
     uiRefund,
     uiShip,
+    uiInstall,
     uiWeaponPreview,
     overclockOn,
     overclockOff,
