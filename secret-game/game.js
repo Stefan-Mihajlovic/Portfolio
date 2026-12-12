@@ -419,7 +419,6 @@ function getEffectiveRig(key = selectedRig) {
 }
 
 let selectedRig = 'kestrel';
-let hangarRig = 'kestrel';
 try {
   const savedRig = localStorage.getItem('low-orbit-rig');
   if (savedRig && RIGS[savedRig]) selectedRig = savedRig;
@@ -897,17 +896,30 @@ function resize(keepEntities = false) {
 
 const PLAYER_SIZE = 41;
 
-let departurePose;
+const WARP_DEPART = .95;
+const WARP_TUNNEL = 1.35;
+const WARP_ARRIVE = .95;
+const WARP_EXIT = .58; // Begin braking while still inside the tunnel.
+
+function smoothStep(t) {
+  const u = clamp(t, 0, 1);
+  return u * u * (3 - 2 * u);
+}
+
 function playerPose() {
   const pose = {
     variant: selectedRig === 'custom' ? getActiveCustomBuild() : selectedRig,
     x: player.x, y: player.y, size: PLAYER_SIZE, roll: player.bank, recoil: player.recoil, heading: 0,
   };
-  if (departurePose && time < 0.46) {
-    const remaining = (1 - time / 0.46) ** 3;
-    for (const key of ['x', 'y', 'size', 'roll', 'heading']) {
-      pose[key] += (departurePose[key] - pose[key]) * remaining;
-    }
+  if (warp?.launchPose && warp.phase === 'depart') {
+    // Turn into the same upward jump used between sectors.
+    const origin = warp.launchPose;
+    const t = warp.t / WARP_DEPART;
+    const turn = smoothStep(t / .52);
+    pose.size += (origin.size - PLAYER_SIZE) * (1 - smoothStep(t));
+    pose.heading = origin.heading * (1 - turn);
+    pose.roll = origin.roll * (1 - turn) - .5 * Math.sin(turn * Math.PI);
+    pose.thrust = origin.thrust + (5.4 - origin.thrust) * smoothStep(t / .38);
   }
   return pose;
 }
@@ -1091,21 +1103,45 @@ function paintShip(x, y, width, angle = 0, thrust = 1, variant = selectedRig, op
   ctx.restore();
 }
 
+// Travel, streak length and the camera all follow the same speed curve.
 function getWarpIntensity() {
-  if (!warp) return 0;
-  if (warp.phase === 'depart') return Math.min(0.65, warp.t * 0.7);
-  if (warp.phase === 'tunnel') return 1;
-  if (warp.phase === 'arrive') return Math.max(0, 1 - warp.t / 0.85);
-  return 0;
+  if (!warp || warp.phase === 'collect') return 0;
+  const short = reducedMotion.matches;
+  if (warp.phase === 'depart') {
+    return smoothStep((warp.t / (short ? .45 : WARP_DEPART)) ** 2);
+  }
+  const tunnel = short ? .5 : WARP_TUNNEL;
+  const arrival = short ? .45 : WARP_ARRIVE;
+  const remaining = arrival + (warp.phase === 'tunnel' ? tunnel - warp.t : -warp.t);
+  return smoothStep(remaining / (arrival + tunnel * (1 - WARP_EXIT)));
+}
+
+// Sector palettes use six-digit hex colors. Blend once per frame, not per star.
+function mixTint(from, to, amount) {
+  if (from === to || amount <= 0) return from;
+  if (amount >= 1) return to;
+  const a = parseInt(from.slice(1), 16), b = parseInt(to.slice(1), 16);
+  const channel = shift => Math.round(((a >> shift) & 255) * (1 - amount) + ((b >> shift) & 255) * amount);
+  return '#' + ((1 << 24) | (channel(16) << 16) | (channel(8) << 8) | channel(0)).toString(16).slice(1);
 }
 
 function draw() {
   if (!w || !h) return;
   const intro = mode === 'intro';
   const travel = intro ? introTime * 14 : distance;
-  const pan = intro ? Math.sin(introTime * 0.14) * 0.12 : player.x / w - 0.5;
-  const warpFactor = getWarpIntensity();
+  const inTransit = warp?.phase === 'tunnel';
+  const blend = inTransit ? smoothStep(warp.t / (reducedMotion.matches ? .5 : WARP_TUNNEL)) : 0;
+  const menuSky = intro || (warp?.launchPose && !warp.switched);
+  const menuMix = inTransit && warp.launchPose ? 1 - blend : Number(!!menuSky);
+  const pan = menuMix * Math.sin(introTime * .14) * .12 + (1 - menuMix) * (player.x / w - .5);
+  const intensity = getWarpIntensity();
+  const warpFactor = reducedMotion.matches ? 0 : intensity;
   const sector = getSector(intro ? 0 : sectorIndex);
+  const from = inTransit ? getSector(warp.fromSector) : sector;
+  const to = inTransit ? getSector(warp.nextSector) : sector;
+  const tint = mixTint(from.starTint, to.starTint, blend);
+  const accent = mixTint(from.starAccent, to.starAccent, blend);
+  const warpColor = mixTint(from.warpColor, to.warpColor, blend);
 
   ctx.save();
   if (shake > 0.2 && mode === 'playing') {
@@ -1114,8 +1150,14 @@ function draw() {
     ctx.translate(sx, sy);
   }
 
-  // Seamless, razor-sharp multi-sector orbital backdrop (zero low-res seams)
-  drawSpaceBackdrop(ctx, w, h, intro ? travel : travel - sectorOrigin, pan, intro ? 0 : sectorIndex, warpFactor, intro);
+  // Both skies scroll on the same continuous distance, even when sectorIndex
+  // changes. Launch stays on one texture from the menu through wave one.
+  drawSpaceBackdrop(ctx, w, h, travel, pan, from, warpFactor, menuMix);
+  if (from !== to) {
+    ctx.globalAlpha = blend;
+    drawSpaceBackdrop(ctx, w, h, travel, pan, to, warpFactor, menuMix);
+    ctx.globalAlpha = 1;
+  }
 
   // Deep parallax starfield (batched by color to avoid ~120 CSS color parses per frame!)
   const speedStreak =
@@ -1126,57 +1168,34 @@ function draw() {
         : player.dashTime > 0
           ? 5.2
           : 2.5;
-  const starMul = intro ? 1.1 : speedStreak;
-  const warpShift = warpFactor * 0.5;
-  const warpThick = warpFactor > 0.25;
-  const warpColActive = warpFactor > 0.35;
+  const starMul = speedStreak - menuMix * 1.4;
+  const warpShift = warpFactor * .5;
+  const stretch = smoothStep(warpFactor / .55);
+  const streakTint = mixTint(tint, warpColor, stretch);
+  const streakAccent = mixTint(accent, warpColor, stretch);
   let lastStarCol = '';
   for (let i = 0; i < stars.length; i++) {
     const star = stars[i];
     const z = star.z;
     const x = (((star.x * w - pan * z * 34) % w) + w) % w;
     const y = (star.y * h + travel * z * z) % h;
-    const col = warpColActive && z > 0.55 ? sector.warpColor : star.warm ? sector.starAccent : sector.starTint;
+    const col = z > .55 ? (star.warm ? streakAccent : streakTint) : (star.warm ? accent : tint);
     if (col !== lastStarCol) {
       lastStarCol = col;
       ctx.fillStyle = col;
     }
     ctx.globalAlpha = Math.min(1, 0.2 + z * (0.56 + warpFactor * 0.35));
     const len = 0.7 + z * starMul;
-    const thick = warpThick ? 0.8 + z * 1.4 : 0.38 + z * 0.69;
-    ctx.fillRect(x, y - len * warpShift, thick, len);
+    const thick = .38 + z * .69 + stretch * (.42 + z * .71);
+    const top = y - len * warpShift;
+    ctx.fillRect(x, top, thick, len);
+    // Keep both ends of a long streak visible while it wraps.
+    if (top < 0) ctx.fillRect(x, top + h, thick, len);
+    if (top + len > h) ctx.fillRect(x, top - h, thick, len);
   }
 
-  // Radial lightspeed tunnel lines & transition flash during hyperspace jump
-  if (warpFactor > 0.05) {
-    ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
-    const cx = w * 0.5;
-    const cy = h * 0.36;
-    for (let i = 0; i < 28; i++) {
-      const a = (i / 28) * TAU + (travel * 0.00025);
-      const phase = ((i * 0.37 + travel * 0.0024) % 1);
-      const r0 = 28 + phase * Math.max(w, h) * 0.35;
-      const r1 = r0 + (70 + phase * 190) * warpFactor;
-      ctx.strokeStyle = i % 3 === 0 ? '#ffffff' : sector.warpColor;
-      ctx.globalAlpha = warpFactor * (0.18 + phase * 0.42);
-      ctx.lineWidth = 1 + phase * 2;
-      ctx.beginPath();
-      ctx.moveTo(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0);
-      ctx.lineTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1);
-      ctx.stroke();
-    }
-    if (warp && warp.phase === 'tunnel') {
-      const flash = Math.sin(Math.min(1, warp.t / 1.35) * Math.PI);
-      ctx.fillStyle = sector.warpColor;
-      ctx.globalAlpha = Math.pow(flash, 3) * 0.34;
-      ctx.fillRect(0, 0, w, h);
-    }
-    ctx.restore();
-  }
-
-  ctx.globalAlpha = Math.max(0, 1 - warpFactor * 1.35);
-  if (ctx.globalAlpha > 0.01) drawPlanets(ctx, w, h, distance - sectorOrigin, pan, intro, intro ? 0 : sectorIndex);
+  ctx.globalAlpha = 1 - smoothStep(intensity * 1.35);
+  if (ctx.globalAlpha > 0) drawPlanets(ctx, w, h, distance - sectorOrigin, pan, menuSky, intro ? 0 : sectorIndex);
   ctx.globalAlpha = 1;
 
   // Subtle distant orbital debris belt
@@ -1201,20 +1220,20 @@ function draw() {
 
   // TITAN WRECK & PYRE HULK: Solid shattered dreadnought interiors rendered ABOVE stars so stars shine through torn hull breaches!
   if (!intro && sector.dimension === 'derelict') {
-    drawDerelictHull(ctx, w, h, travel, pan, warpFactor);
+    drawDerelictHull(ctx, w, h, travel, pan, intensity);
   } else if (!intro && sector.dimension === 'pyreHulk') {
-    drawPyreHulk(ctx, w, h, travel, pan, warpFactor);
+    drawPyreHulk(ctx, w, h, travel, pan, intensity);
   }
 
   // Perspective speed motes
-  ctx.strokeStyle = overdriveTime > 0 ? '#ffd7a1' : sector.warpColor;
+  ctx.strokeStyle = overdriveTime > 0 ? '#ffd7a1' : warpColor;
   for (const mote of motes) {
     const depth = 1.65 - ((mote.z + travel / (h * 2.6)) % 1.5);
     const dx = (mote.x - 0.5) * w;
     const dy = (mote.y - 0.39) * h;
     const cx = w * 0.5 - pan * 19;
     const cy = h * 0.3;
-    ctx.globalAlpha = Math.max(0, (1 - depth / 1.65) * (0.34 + warpFactor * 0.3));
+    ctx.globalAlpha = Math.max(0, (1 - depth / 1.65) * .34);
     ctx.lineWidth = (0.55 + warpFactor * 0.9) / depth;
     ctx.beginPath();
     ctx.moveTo(cx + dx / (depth + 0.017 + warpFactor * 0.06), cy + dy / (depth + 0.017 + warpFactor * 0.06));
@@ -1774,7 +1793,7 @@ function draw() {
   const hideForTunnel = warp && warp.phase === 'tunnel';
   if (hull > 0 && !hideForTunnel && playerDying <= 0) {
     const accent = getRigAccent(selectedRig);
-    if (!departurePose || time >= 0.46) for (const trail of player.trails) {
+    for (const trail of player.trails) {
       if (trail.length < 2) continue;
       ctx.beginPath();
       for (let i = 0; i < trail.length; i++) {
@@ -1801,10 +1820,10 @@ function draw() {
       pose.y,
       pose.size,
       pose.heading,
-      warp && warp.phase === 'depart' ? 2.4 : clamp(0.78 - player.vy / 360, 0.28, 1.7),
+      pose.thrust ?? (warp?.phase === 'depart' ? 2.4 : clamp(.78 - player.vy / 360, .28, 1.7)),
       selectedRig,
       {
-        dashing: player.dashTime > 0 || (warp && warp.phase === 'depart'),
+        dashing: player.dashTime > 0 || (warp?.phase === 'depart' && !warp.launchPose),
         overdrive: overdriveTime > 0,
         tier: weaponLevel,
         recoil: player.recoil,
@@ -1948,7 +1967,7 @@ function draw() {
       ctx.restore();
     }
 
-    if (immune > 0 && player.dashTime <= 0) {
+    if (immune > 0 && player.dashTime <= 0 && !warp?.launchPose) {
       ctx.beginPath();
       ctx.arc(pose.x, pose.y, pose.size * .56, 0, TAU);
       ctx.strokeStyle = '#9ff0f6';
@@ -2529,6 +2548,7 @@ function beginBoss() {
   }
   bossArmor.setAttribute('aria-valuemax', String(boss.maxHp));
   updateBossArmor();
+  updateContractHud();
   bossHud.hidden = false;
   sound.effect('warning');
   sound.setBoss(boss.rank);
@@ -3234,7 +3254,7 @@ function setMode(next) {
   frame = 0;
   lastTime = 0;
   panel.hidden = next === 'playing';
-  hud.hidden = next !== 'playing';
+  hud.hidden = next !== 'playing' || Boolean(warp?.launchPose && warp.phase !== 'arrive');
 
   if (next === 'playing') {
     forgeActive = false;
@@ -3251,6 +3271,7 @@ function setMode(next) {
       history.replaceState(null, '', location.pathname + location.search);
       forgePushedHistory = false;
     }
+    updateContractHud();
     sound.start();
     canvas.focus({ preventScroll: true });
     frame = requestAnimationFrame(tick);
@@ -3285,7 +3306,10 @@ function setMode(next) {
     sound.stop();
     const secLabel = `SECTOR ${String(sectorIndex + 1).padStart(2, '0')}`;
     const rigLabel = getBaseRig(selectedRig).name.toUpperCase();
-    pauseKickerEl.textContent = `${secLabel} · WAVE ${waveLabel.textContent} · ${rigLabel}`;
+    pauseKickerEl.textContent = `${secLabel}  /  ${getSectorName(sectorIndex)}`;
+    const preview = document.querySelector('#pause-preview');
+    drawSelectedShip(preview);
+    preview.parentElement.dataset.name = rigLabel;
     title.textContent = lost ? 'Ship lost' : 'Paused';
     message.hidden = true;
     document.querySelector('#debrief').hidden = false;
@@ -3318,18 +3342,21 @@ function updateContractHud() {
     return;
   }
   contractHud.hidden = false;
-  contractTextEl.textContent = activeContract.text;
+  const label = activeContract.text;
+  setHudText('contractText', contractTextEl, label[0] + label.slice(1).toLowerCase());
+  setHudStyle('contractSteps', contractHud, '--steps', activeContract.target);
   const pct =
     activeContract.id === 'nohit'
       ? 100
       : clamp((activeContract.progress / Math.max(1, activeContract.target)) * 100, 0, 100);
-  contractProgEl.textContent =
+  const counter =
     activeContract.id === 'nohit'
       ? 'ACTIVE'
       : activeContract.id === 'combo'
         ? `×${getMultiplier().toFixed(1)}/${activeContract.target}`
         : `${Math.min(activeContract.progress, activeContract.target)}/${activeContract.target}`;
-  contractFillEl.style.width = `${pct.toFixed(0)}%`;
+  setHudText('contractCounter', contractProgEl, counter);
+  setHudStyle('contractFill', contractFillEl, 'width', `${pct.toFixed(0)}%`);
 }
 
 function completeContract() {
@@ -3350,7 +3377,15 @@ function completeContract() {
 }
 
 function launch() {
-  departurePose = (mode === 'intro' || forgeActive) && !reducedMotion.matches ? flybyPose(displayPose(), performance.now()) : null;
+  let origin = null;
+  if ((mode === 'intro' || forgeActive) && !reducedMotion.matches) {
+    origin = flybyPose(displayPose(), performance.now());
+    origin.thrust ??= 1.75 - forgeBlend;
+    if (!origin.size) {
+      // Very short portrait screens have no room for a menu preview.
+      Object.assign(origin, { x: w / 2, y: h * .46, size: Math.min(w * .28, h * .27), heading: 0 });
+    }
+  }
   handoff = null;
   loadWorld(0, draw);
   const rig = getEffectiveRig();
@@ -3462,7 +3497,18 @@ function launch() {
   impacts = [];
   shockwaves = [];
   popups = [];
-  showBanner(`SECTOR 01 // ${getSectorName(0)}`, `WAVE 01 — ${waveNames[0]}`, 'teal', 2.2);
+  if (origin) {
+    // Start after the loot-collection phase and enter the first sector.
+    distance = introTime * 14;
+    player.x = origin.x;
+    player.y = origin.y;
+    warp = { phase: 'depart', t: 0, nextSector: 0, switched: false, startY: origin.y, launchPose: origin };
+    banner = null;
+    sound.uiClick();
+  } else {
+    sound.uiLaunch(meta.overclock);
+    showFirstWave();
+  }
   updateHud();
   setMode('playing');
 }
@@ -3788,7 +3834,126 @@ function pointToSegmentDist(px, py, x1, y1, x2, y2) {
   return Math.hypot(px - (x1 + t * dx), py - (y1 + t * dy));
 }
 
+function showFirstWave() {
+  showBanner(`SECTOR 01 // ${getSectorName(0)}`, `WAVE 01 — ${waveNames[0]}`, 'teal', 2.2);
+}
+
+// Shared sector transition. The initial jump has no loot or sector rewards.
+function advanceWarp(dt) {
+  warp.t += dt;
+  immune = Math.max(immune, 0.5);
+  const shortMotion = reducedMotion.matches;
+
+  if (warp.phase !== 'collect') {
+    const boost = shortMotion ? 400 : 1972;
+    distance += dt * (128 + boost * getWarpIntensity());
+  }
+
+  if (warp.phase === 'collect') {
+    // Auto-vacuum all boss drops while player can still steer briefly
+    for (const p of pickups) p.magnet = true;
+    if (warp.t >= (shortMotion ? 0.45 : 0.9)) {
+      warp.phase = 'depart';
+      warp.t = 0;
+      warp.startX = player.x;
+      warp.startY = player.y;
+      enemies = [];
+      shots = [];
+      sound.effect('warp');
+    }
+  } else if (warp.phase === 'depart') {
+    // Smoothly center horizontally and accelerate straight up off the top edge
+    const dur = shortMotion ? .45 : WARP_DEPART;
+    const p = clamp(warp.t / dur, 0, 1);
+    const easeIn = p * p * p;
+    if (warp.launchPose) {
+      if (warp.t >= .09 && warp.t - dt < .09) sound.effect('warp');
+      const align = smoothStep((p - .08) / .79);
+      player.x = warp.launchPose.x + (w * .5 - warp.launchPose.x) * align;
+    } else {
+      player.x += (w * .5 - player.x) * (1 - Math.exp(-dt * 6));
+    }
+    player.y = warp.startY + (-110 - warp.startY) * easeIn;
+    player.vx = 0;
+    player.vy = -420 * p;
+    player.bank *= Math.exp(-dt * 12);
+    if (p >= 1) {
+      warp.fromSector = sectorIndex;
+      warp.phase = 'tunnel';
+      warp.t = 0;
+      player.trails = [[], []];
+    }
+  } else if (warp.phase === 'tunnel') {
+    const dur = shortMotion ? .5 : WARP_TUNNEL;
+    if (!warp.switched && warp.t >= dur * WARP_EXIT) {
+      warp.switched = true;
+      sectorIndex = warp.nextSector;
+      sectorOrigin = distance;
+      sound.setSector(sectorIndex);
+      pickups = [];
+      // Recharge permanent Armory Aegis Orbs & Emergency Phase Shield on every new sector!
+      const secRig = getEffectiveRig();
+      if (secRig.permOrbs > aegisOrbCount) aegisOrbCount = secRig.permOrbs;
+      emergencyAegisUsed = false;
+    }
+    if (warp.t >= dur) {
+      warp.phase = 'arrive';
+      warp.t = 0;
+      player.x = w * 0.5;
+      player.y = h + PLAYER_SIZE;
+      if (warp.launchPose) hud.hidden = false;
+      player.vy = -320;
+      sound.effect('warpExit');
+    }
+  } else if (warp.phase === 'arrive') {
+    // Enter at full gameplay size, easing out of the jump from below.
+    const dur = shortMotion ? .45 : WARP_ARRIVE;
+    const p = clamp(warp.t / dur, 0, 1);
+    const easeOut = 1 - Math.pow(1 - p, 3);
+    const targetY = h * (w < h ? 0.66 : 0.7);
+    player.x = w * 0.5;
+    const entryY = h + PLAYER_SIZE;
+    player.y = entryY + (targetY - entryY) * easeOut;
+    player.vx = 0;
+    player.vy = -320 * (1 - p);
+    player.bank = 0;
+    if (p >= 1) {
+      const opening = Boolean(warp.launchPose);
+      warp = null;
+      player.y = targetY;
+      player.vy = 0;
+      if (opening) {
+        showFirstWave();
+        return;
+      }
+      spawnIn = 0.8;
+      sectorMutator = pickSectorMutator(sectorIndex, runSeed);
+      const secNum = String(sectorIndex + 1).padStart(2, '0');
+      if (sectorIndex + 1 > meta.records.bestSector) {
+        meta.records.bestSector = sectorIndex + 1;
+        saveMeta();
+      }
+      if (sectorIndex + 1 >= 2) completeMilestone('sector2');
+      if (sectorIndex + 1 >= 3) completeMilestone('sector3');
+      showBanner(
+        `SECTOR ${secNum} // ${getSectorName(sectorIndex)}`,
+        sectorMutator ? sectorMutator.label : getSectorHazard(sectorIndex),
+        'teal',
+        2.6,
+      );
+      updateContractHud();
+    }
+  }
+}
+
 function update(dt) {
+  if (warp?.launchPose) {
+    // Do not advance the run clock, shields or encounters during launch.
+    introTime += dt;
+    advanceWarp(dt);
+    return;
+  }
+
   // Smooth score roll & camera trauma decay always advance
   displayScore += (score - displayScore) * (1 - Math.exp(-dt * 14));
   if (Math.abs(score - displayScore) < 0.6) displayScore = score;
@@ -4169,98 +4334,7 @@ function update(dt) {
   // Feed dynamic intensity to the music engine
   sound.setIntensity(clamp((getMultiplier() - 1) / 5 + (overdriveTime > 0 ? 0.45 : 0), 0, 1));
 
-  // --- CINEMATIC LIGHTSPEED WARP SEQUENCE BETWEEN SECTORS ---
-  if (warp) {
-    warp.t += dt;
-    immune = Math.max(immune, 0.5);
-    const shortMotion = reducedMotion.matches;
-
-    if (warp.phase === 'collect') {
-      // Auto-vacuum all boss drops while player can still steer briefly
-      for (const p of pickups) p.magnet = true;
-      if (warp.t >= (shortMotion ? 0.45 : 0.9)) {
-        warp.phase = 'depart';
-        warp.t = 0;
-        warp.startX = player.x;
-        warp.startY = player.y;
-        enemies = [];
-        shots = [];
-        sound.effect('warp');
-      }
-    } else if (warp.phase === 'depart') {
-      // Smoothly center horizontally and accelerate straight up off the top edge
-      const dur = shortMotion ? 0.45 : 0.95;
-      const p = clamp(warp.t / dur, 0, 1);
-      const easeIn = p * p * p;
-      player.x += (w * 0.5 - player.x) * (1 - Math.exp(-dt * 6));
-      player.y = warp.startY + (-110 - warp.startY) * easeIn;
-      player.vx = 0;
-      player.vy = -420 * p;
-      player.bank *= Math.exp(-dt * 12);
-      distance += dt * (220 + p * 1450);
-      if (p >= 1) {
-        warp.phase = 'tunnel';
-        warp.t = 0;
-        player.trails = [[], []];
-      }
-    } else if (warp.phase === 'tunnel') {
-      // Blazing hyperspace tunnel -> color space transitions cleanly at midpoint!
-      const dur = shortMotion ? 0.5 : 1.35;
-      distance += dt * 2100;
-      if (!warp.switched && warp.t >= dur * 0.48) {
-        warp.switched = true;
-        sectorIndex = warp.nextSector;
-        sectorOrigin = distance;
-        sound.setSector(sectorIndex);
-        pickups = [];
-        // Recharge permanent Armory Aegis Orbs & Emergency Phase Shield on every new sector!
-        const secRig = getEffectiveRig();
-        if (secRig.permOrbs > aegisOrbCount) aegisOrbCount = secRig.permOrbs;
-        emergencyAegisUsed = false;
-      }
-      if (warp.t >= dur) {
-        warp.phase = 'arrive';
-        warp.t = 0;
-        player.x = w * 0.5;
-        player.y = h + 86;
-        player.vy = -320;
-        sound.effect('warpExit');
-      }
-    } else if (warp.phase === 'arrive') {
-      // Ship flies smoothly in from bottom of the brand-new colored sector to a comfortable mid-lower stance!
-      const dur = shortMotion ? 0.45 : 0.95;
-      const p = clamp(warp.t / dur, 0, 1);
-      const easeOut = 1 - Math.pow(1 - p, 3);
-      const targetY = h * (w < h ? 0.66 : 0.7);
-      player.x = w * 0.5;
-      player.y = h + 86 + (targetY - (h + 86)) * easeOut;
-      player.vx = 0;
-      player.vy = -320 * (1 - p);
-      player.bank = 0;
-      distance += dt * (150 + (1 - p) * 1200);
-      if (p >= 1) {
-        warp = null;
-        player.y = targetY;
-        player.vy = 0;
-        spawnIn = 0.8;
-        sectorMutator = pickSectorMutator(sectorIndex, runSeed);
-        const secNum = String(sectorIndex + 1).padStart(2, '0');
-        if (sectorIndex + 1 > meta.records.bestSector) {
-          meta.records.bestSector = sectorIndex + 1;
-          saveMeta();
-        }
-        if (sectorIndex + 1 >= 2) completeMilestone('sector2');
-        if (sectorIndex + 1 >= 3) completeMilestone('sector3');
-        showBanner(
-          `SECTOR ${secNum} // ${getSectorName(sectorIndex)}`,
-          sectorMutator ? sectorMutator.label : getSectorHazard(sectorIndex),
-          'teal',
-          2.6,
-        );
-        updateContractHud();
-      }
-    }
-  }
+  if (warp) advanceWarp(dt);
 
   // Steering / Phase Dash (locked cleanly during depart/tunnel/arrive warp phases)
   const rig = getEffectiveRig();
@@ -5564,12 +5638,17 @@ function flybyPose(rest, now) {
   };
 }
 
-function switchShip() {
-  if (reducedMotion.matches || !displayedShip || forgeActive || !patrol.size) return;
+function switchShip(nextRig) {
+  const drive = meta.customBuild.engine;
+  if (reducedMotion.matches || !displayedShip || forgeActive || !patrol.size) {
+    sound.uiSelect(nextRig, drive);
+    return;
+  }
   const now = performance.now();
   if (!handoff || now - handoff.start > 325) {
     handoff = { start: now, ship: displayedShip, pose: flybyPose(displayPose(), now) };
   }
+  sound.uiShip(selectedRig, nextRig, drive, (now - handoff.start) / 1000);
 }
 
 function flyAway(now, paint) {
@@ -5889,7 +5968,7 @@ function syncRigButtons() {
 }
 syncRigButtons();
 
-// Render crisp ship illustrations inside each ship picker button & hangar tab (reflecting equipped livery / custom build!)
+// Keep the current paint and build visible throughout the menus.
 function renderShipPreviews() {
   for (const thumb of document.querySelectorAll('.rig-preview')) {
     const c = thumb.getContext('2d');
@@ -5912,18 +5991,13 @@ function renderShipPreviews() {
     drawInterceptor(c, drawKey, skinId);
     c.restore();
   }
-  for (const thumb of document.querySelectorAll('.tab-preview')) {
-    const c = thumb.getContext('2d');
-    const rigKey = thumb.dataset.ship;
-    const drawKey = rigKey === 'custom' ? encodeCustomShip(meta.customBuild) : rigKey;
-    const skinId = rigKey === 'custom' ? 'standard' : meta.equippedSkin[rigKey] || 'standard';
-    c.clearRect(0, 0, thumb.width, thumb.height);
-    c.save();
-    c.translate(32, 32);
-    c.scale(0.5, 0.5);
-    drawInterceptor(c, drawKey, skinId);
-    c.restore();
-  }
+}
+
+function drawSelectedShip(canvas) {
+  const thumb = document.querySelector(`.rig-preview[data-ship="${selectedRig}"]`);
+  const context = canvas.getContext('2d');
+  context.clearRect(0, 0, canvas.width, canvas.height);
+  context.drawImage(thumb, 0, 0, canvas.width, canvas.height);
 }
 renderShipPreviews();
 
@@ -5931,10 +6005,8 @@ for (const btn of document.querySelectorAll('.rig-option')) {
   btn.addEventListener('click', () => {
     const nextRig = btn.dataset.rig;
     if (selectedRig === nextRig) return;
-    switchShip();
+    switchShip(nextRig);
     selectedRig = nextRig;
-    hangarRig = selectedRig;
-    sound.uiShip(selectedRig === 'custom' ? 'kestrel' : selectedRig);
     try {
       localStorage.setItem('low-orbit-rig', selectedRig);
     } catch {}
@@ -5946,22 +6018,22 @@ for (const btn of document.querySelectorAll('.rig-option')) {
 
 document.querySelector('#custom-edit-btn')?.addEventListener('click', (e) => {
   e.stopPropagation();
-  sound.uiClick();
   openForge();
 });
 
 action.addEventListener('click', () => {
-  sound.uiLaunch(meta.overclock && mode !== 'paused');
-  if (mode === 'paused') setMode('playing');
-  else launch();
+  if (mode === 'paused') {
+    sound.uiClick();
+    setMode('playing');
+  } else {
+    launch();
+  }
 });
-restartMenu.addEventListener('click', () => {
-  sound.uiLaunch(meta.overclock);
-  launch();
-});
+restartMenu.addEventListener('click', launch);
 quitMenu.addEventListener('click', () => {
-  sound.uiClose();
+  sound.uiOpen('menu');
   setMode('intro');
+  sound.startAmbient();
 });
 pauseButton.addEventListener('click', () => {
   if (playerDying <= 0) {
@@ -6015,7 +6087,11 @@ window.addEventListener('keydown', (e) => {
 
   if ((e.code === 'KeyP' || e.code === 'Escape') && (mode === 'playing' || mode === 'paused') && playerDying <= 0) {
     e.preventDefault();
-    if (!e.repeat) setMode(mode === 'playing' ? 'paused' : 'playing');
+    if (!e.repeat) {
+      if (mode === 'playing') sound.uiClose();
+      else sound.uiClick();
+      setMode(mode === 'playing' ? 'paused' : 'playing');
+    }
     return;
   }
   if (mode !== 'playing') return;
@@ -6100,7 +6176,7 @@ canvas.addEventListener('pointerdown', (e) => {
           }
         }
         activeForgeSlot = nearest;
-        sound.uiClick();
+        sound.uiSlot(nearest === 'nose' || nearest === 'wings');
         renderForge();
         draw();
       } else if (activeForgeSlot) {
@@ -6194,14 +6270,14 @@ canvas.addEventListener('lostpointercapture', releasePointer);
 canvas.addEventListener('pointerup', releasePointer);
 canvas.addEventListener('pointercancel', releasePointer);
 
-// Unlock subtle Main Menu orbital ambient music on first interaction
-window.addEventListener(
-  'pointerdown',
-  () => {
-    if (mode === 'intro') sound.startAmbient();
-  },
-  { passive: true },
-);
+// Start menu music on the first pointer or keyboard interaction.
+function unlockMenu() {
+  if (mode === 'intro') sound.startAmbient();
+}
+window.addEventListener('pointerdown', unlockMenu, { passive: true });
+window.addEventListener('keydown', (event) => {
+  if (!event.repeat && ['Enter', 'Space', 'Tab'].includes(event.code)) unlockMenu();
+});
 
 function autoPause() {
   sound.stopAmbient();
@@ -6313,6 +6389,7 @@ async function closeTopLayer(element) {
 function wireModal(dialog) {
   dialog.addEventListener('cancel', (event) => {
     event.preventDefault();
+    sound.uiClose();
     closeTopLayer(dialog);
   });
   dialog.querySelector('form')?.addEventListener('submit', (event) => {
@@ -6337,7 +6414,10 @@ function wireModal(dialog) {
       pressedOutside = outside(event);
     });
     dialog.addEventListener('pointerup', (event) => {
-      if (pressedOutside && outside(event)) closeTopLayer(dialog);
+      if (pressedOutside && outside(event)) {
+        sound.uiClose();
+        closeTopLayer(dialog);
+      }
       pressedOutside = false;
     });
   }
@@ -6371,6 +6451,9 @@ function syncSettingsUi() {
   setSfxOut.value = sound.sfxMuted ? 'OFF' : `${sound.sfxVolume}%`;
   setSfxToggle.setAttribute('aria-checked', String(!sound.sfxMuted));
 
+  for (const slider of [setMasterVol, setMusicVol, setSfxVol]) {
+    slider.style.setProperty('--fill', slider.value + '%');
+  }
   setShakeToggle.setAttribute('aria-checked', String(gameSettings.screenShake));
   setAutofireToggle.setAttribute('aria-checked', String(gameSettings.defaultAutoFire));
   setPopupsToggle.setAttribute('aria-checked', String(gameSettings.scorePopups));
@@ -6397,7 +6480,7 @@ function syncSettingsUi() {
 
 function openSettings() {
   syncSettingsUi();
-  sound.uiClick();
+  sound.uiOpen('settings');
   settingsDialog.removeAttribute('data-closing');
   if (!settingsDialog.open) settingsDialog.showModal();
 }
@@ -6409,7 +6492,7 @@ pauseSettingsBtn?.addEventListener('click', openSettings);
 pauseMusicBtn?.addEventListener('click', () => {
   sound.setMusicMuted(!sound.musicMuted);
   if (!sound.musicMuted && sound.musicVolume <= 0) sound.setMusicVolume(100);
-  sound.uiClick();
+  sound.uiClick(!sound.musicMuted);
   syncSettingsUi();
 });
 pauseSfxBtn?.addEventListener('click', () => {
@@ -6443,7 +6526,7 @@ setMusicVol?.addEventListener('input', () => {
 setMusicToggle?.addEventListener('click', () => {
   sound.setMusicMuted(!sound.musicMuted);
   if (!sound.musicMuted && sound.musicVolume <= 0) sound.setMusicVolume(100);
-  sound.uiClick();
+  sound.uiClick(!sound.musicMuted);
   syncSettingsUi();
 });
 document.querySelector('#set-track-skip')?.addEventListener('click', () => {
@@ -6465,19 +6548,19 @@ setSfxToggle?.addEventListener('click', () => {
 setShakeToggle?.addEventListener('click', () => {
   gameSettings.screenShake = !gameSettings.screenShake;
   saveSettings();
-  sound.uiClick();
+  sound.uiClick(gameSettings.screenShake);
   syncSettingsUi();
 });
 setAutofireToggle?.addEventListener('click', () => {
   gameSettings.defaultAutoFire = !gameSettings.defaultAutoFire;
   saveSettings();
-  sound.uiClick();
+  sound.uiClick(gameSettings.defaultAutoFire);
   syncSettingsUi();
 });
 setPopupsToggle?.addEventListener('click', () => {
   gameSettings.scorePopups = !gameSettings.scorePopups;
   saveSettings();
-  sound.uiClick();
+  sound.uiClick(gameSettings.scorePopups);
   syncSettingsUi();
 });
 setSideLeftBtn?.addEventListener('click', () => {
@@ -6804,7 +6887,7 @@ async function fetchLeaderboardPage(append = false, opts = {}) {
 }
 
 function openLeaderboard(opts = {}) {
-  if (!opts.silent) sound.uiClick();
+  if (!opts.silent) sound.uiOpen('ranks');
   leaderboardDialog.removeAttribute('data-closing');
   if (!leaderboardDialog.open) leaderboardDialog.showModal();
   fetchLeaderboardPage(false, opts);
@@ -6921,14 +7004,6 @@ function canAffordAnyUpgrade() {
   });
 }
 
-for (const tab of document.querySelectorAll('.hangar-tab')) {
-  tab.addEventListener('click', () => {
-    hangarRig = tab.dataset.tab;
-    sound.uiShip(hangarRig);
-    renderUpgrades();
-  });
-}
-
 overclockToggle.addEventListener('click', () => {
   meta.overclock = !meta.overclock;
   saveMeta();
@@ -6954,10 +7029,9 @@ function renderRecordsAndMilestones() {
 
 function renderUpgrades() {
   hangarCoinsEl.textContent = meta.coins.toLocaleString();
-  for (const tab of document.querySelectorAll('.hangar-tab')) {
-    tab.setAttribute('aria-selected', String(tab.dataset.tab === hangarRig));
-  }
-  const shipUpgrades = meta.ships[hangarRig] || emptyShipUpgrades();
+  document.querySelector('#hangar-ship').textContent = getBaseRig(selectedRig).name;
+  drawSelectedShip(document.querySelector('#hangar-preview'));
+  const shipUpgrades = meta.ships[selectedRig] || emptyShipUpgrades();
   upgradeListEl.innerHTML = '';
   let totalSpent = 0;
 
@@ -6993,7 +7067,7 @@ function renderUpgrades() {
       btn.addEventListener('click', () => {
         if (meta.coins < cost) return;
         meta.coins -= cost;
-        meta.ships[hangarRig][def.id] = lvl + 1;
+        meta.ships[selectedRig][def.id] = lvl + 1;
         saveMeta();
         sound.uiBuy();
         syncMetaUi();
@@ -7007,7 +7081,7 @@ function renderUpgrades() {
 
   // Render unlockable per-ship Liveries / Skins with actual live ship preview illustrations!
   skinListEl.innerHTML = '';
-  if (hangarRig === 'custom') {
+  if (selectedRig === 'custom') {
     if (skinSectionLabel) skinSectionLabel.textContent = 'Custom Hull Paint';
     skinListEl.style.display = 'block';
     const note = document.createElement('div');
@@ -7025,8 +7099,8 @@ function renderUpgrades() {
   } else {
     if (skinSectionLabel) skinSectionLabel.textContent = 'Ship Livery';
     skinListEl.style.display = '';
-    const ownedSkins = meta.skins[hangarRig] || ['standard'];
-    const equipped = meta.equippedSkin[hangarRig] || 'standard';
+    const ownedSkins = meta.skins[selectedRig] || ['standard'];
+    const equipped = meta.equippedSkin[selectedRig] || 'standard';
     for (const skin of SHIP_SKINS) {
       const isOwned = ownedSkins.includes(skin.id);
       const isEquipped = equipped === skin.id;
@@ -7043,7 +7117,7 @@ function renderUpgrades() {
       preview.height = 88;
       preview.setAttribute('aria-hidden', 'true');
       const pc = preview.getContext('2d');
-      const accent = getSkinAccent(skin.id, getBaseRig(hangarRig).accent);
+      const accent = getSkinAccent(skin.id, getBaseRig(selectedRig).accent);
       pc.save();
       pc.translate(44, 44);
       const glow = pc.createRadialGradient(0, 4, 3, 0, 4, 34);
@@ -7054,7 +7128,7 @@ function renderUpgrades() {
       pc.arc(0, 4, 34, 0, TAU);
       pc.fill();
       pc.scale(0.68, 0.68);
-      drawInterceptor(pc, hangarRig, skin.id);
+      drawInterceptor(pc, selectedRig, skin.id);
       pc.restore();
 
       const nameEl = document.createElement('span');
@@ -7069,9 +7143,9 @@ function renderUpgrades() {
         if (bought) {
           if (meta.coins < skin.cost) return;
           meta.coins -= skin.cost;
-          meta.skins[hangarRig].push(skin.id);
+          meta.skins[selectedRig].push(skin.id);
         }
-        meta.equippedSkin[hangarRig] = skin.id;
+        meta.equippedSkin[selectedRig] = skin.id;
         saveMeta();
         if (bought) sound.uiBuy();
         else sound.uiClick();
@@ -7085,7 +7159,7 @@ function renderUpgrades() {
   }
 
   refundBtn.disabled = totalSpent === 0;
-  refundBtn.textContent = `Refund ${getBaseRig(hangarRig).name} (${totalSpent.toLocaleString()} coins)`;
+  refundBtn.textContent = `Refund ${getBaseRig(selectedRig).name} (${totalSpent.toLocaleString()} coins)`;
 }
 
 let activeForgeSlot = null;
@@ -7108,7 +7182,7 @@ function applyForgeDraft(silent = false) {
   if (!forgeDraft) return;
   meta.customBuild = { ...forgeDraft };
   saveMeta();
-  if (!silent) sound.uiBuy();
+  if (!silent) sound.uiSave();
   syncRigButtons();
   renderShipPreviews();
   syncMetaUi();
@@ -7161,7 +7235,7 @@ forgeScreen.addEventListener('click', (event) => {
     meta.customBuild = { ...meta.customBuild, paint: id };
     forgeDraft = { ...build, paint: id };
     saveMeta();
-    sound.uiClick();
+    sound.uiPaint(id);
     syncRigButtons();
     renderShipPreviews();
   } else if (key) {
@@ -7190,7 +7264,7 @@ for (const node of forgeNodesEl.querySelectorAll('.forge-node')) {
       return;
     }
     activeForgeSlot = slot;
-    sound.uiClick();
+    sound.uiSlot(slot === 'nose' || slot === 'wings');
     renderForge();
     draw();
   });
@@ -7259,9 +7333,9 @@ function showForgeStatus(text, error = false) {
 }
 
 function openForge(opts = {}) {
+  if (!opts.silent) sound.uiOpen('forge');
   handoff = null;
   selectedRig = 'custom';
-  hangarRig = 'custom';
   activeForgeSlot = null;
   forgeDraft = { ...meta.customBuild };
   forgeDemoShots = [];
@@ -7295,7 +7369,7 @@ function openForge(opts = {}) {
 
 function closeForge(opts = {}) {
   if (!forgeActive) return;
-  if (!opts.silent) sound.uiClose();
+  if (!opts.silent) sound.uiOpen('menu');
   forgeActive = false;
   activeForgeSlot = null;
   forgeDraft = null;
@@ -7407,14 +7481,14 @@ forgeImportForm?.addEventListener('submit', (e) => {
   e.preventDefault();
   const parsed = parseCustomCode(forgeImportInput.value);
   if (!parsed) {
-    sound.uiClose();
+    sound.uiError();
     showForgeStatus('Invalid code or over the 10 PWR limit.', true);
     return;
   }
   meta.customBuild = parsed;
   forgeDraft = { ...parsed };
   saveMeta();
-  sound.uiBuy();
+  sound.uiSave();
   forgeImportInput.value = '';
   showForgeStatus('Loaded');
   renderForge();
@@ -7427,14 +7501,12 @@ forgeImportForm?.addEventListener('submit', (e) => {
 forgeEquipBtn?.addEventListener('click', () => {
   if (hasForgeChanges()) applyForgeDraft(true);
   selectedRig = 'custom';
-  hangarRig = 'custom';
   try {
     localStorage.setItem('low-orbit-rig', 'custom');
   } catch {}
   syncRigButtons();
   syncMetaUi();
   renderShipPreviews();
-  sound.uiLaunch(meta.overclock);
   launch();
 });
 
@@ -7447,14 +7519,13 @@ function syncMetaUi() {
 }
 
 function openHangar() {
-  sound.uiClick();
-  hangarRig = selectedRig;
+  sound.uiOpen('shop');
   renderUpgrades();
   hangar.showModal();
 }
 
 refundBtn.addEventListener('click', () => {
-  const shipUpgrades = meta.ships[hangarRig];
+  const shipUpgrades = meta.ships[selectedRig];
   if (!shipUpgrades) return;
   let refund = 0;
   for (const def of UPGRADE_DEFS) {
@@ -7471,7 +7542,7 @@ refundBtn.addEventListener('click', () => {
 });
 
 document.querySelector('#guide-open').addEventListener('click', () => {
-  sound.uiClick();
+  sound.uiOpen('guide');
   renderRecordsAndMilestones();
   manual.showModal();
 });
@@ -7499,4 +7570,4 @@ for (const preview of manual.querySelectorAll('[data-craft]')) {
 loadWorld(0, draw);
 resize();
 startIntro();
-if (location.hash === '#forge') openForge({ fromPopstate: true });
+if (location.hash === '#forge') openForge({ fromPopstate: true, silent: true });

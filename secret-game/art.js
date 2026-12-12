@@ -1209,8 +1209,7 @@ export function loadWorld(index, redraw) {
   }
 }
 
-export function drawSpaceBackdrop(ctx, w, h, travel, pan, sectorIndex, warpFactor = 0, intro = false) {
-  const spec = getSector(sectorIndex);
+export function drawSpaceBackdrop(ctx, w, h, travel, pan, spec, warpFactor = 0, menuMix = 0) {
   const sky = worlds.get(spec.world)?.sky;
   ctx.fillStyle = spec.skyTop;
   ctx.fillRect(0, 0, w, h);
@@ -1221,7 +1220,7 @@ export function drawSpaceBackdrop(ctx, w, h, travel, pan, sectorIndex, warpFacto
   const x = (w - size) / 2 - pan * w * 0.07;
   const y = (travel * 0.045 + size * 0.85) % size - size;
   ctx.save();
-  ctx.globalAlpha = (intro ? 0.97 : 0.68) * (1 - 0.48 * warpFactor);
+  ctx.globalAlpha *= (0.68 + 0.29 * menuMix) * (1 - 0.48 * warpFactor);
   ctx.drawImage(sky, x, y, size, size);
   if (y + size < h) ctx.drawImage(sky, x, y + size, size, size);
   ctx.restore();

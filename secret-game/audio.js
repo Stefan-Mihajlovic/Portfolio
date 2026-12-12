@@ -2,6 +2,7 @@
 // 20 multi-genre wave soundtracks (Synthwave, DnB, 8-Bit Chiptune, Acid 303, Space Funk,
 // Outrun, Cyber Darksynth, Baroque Synth, Industrial, Trance), 14 bespoke boss themes,
 // 3 ambient menu suites, warp hyper-jump audio, and tactile combat SFX.
+import { createMenuAudio } from './menu-audio.js';
 import {
   MAIN_STEP,
   mainBars,
@@ -133,6 +134,7 @@ export function createFlightAudio() {
     endFreq = freq,
     level = 0.12,
     attack = 0.008,
+    hold = 0,
     cutoffStart = 2800,
     cutoffEnd = 800,
     q = 1.2,
@@ -152,7 +154,12 @@ export function createFlightAudio() {
 
     const env = ctx.createGain();
     env.gain.setValueAtTime(0.0001, t);
-    env.gain.exponentialRampToValueAtTime(Math.max(0.0002, level), t + Math.max(0.002, attack));
+    if (hold) {
+      env.gain.linearRampToValueAtTime(level, t + attack);
+      env.gain.linearRampToValueAtTime(level * .68, t + attack + hold);
+    } else {
+      env.gain.exponentialRampToValueAtTime(Math.max(0.0002, level), t + Math.max(0.002, attack));
+    }
     env.gain.exponentialRampToValueAtTime(0.0001, t + len);
 
     const panner = ctx.createStereoPanner();
@@ -1482,242 +1489,13 @@ export function createFlightAudio() {
     }
   }
 
-  function uiBuy() {
-    if (!volume || sfxMuted || sfxVolume <= 0 || !init()) return;
-    ctx.resume().catch(() => {});
-    const b = ctx.createGain();
-    b.connect(sfxMaster);
-    const t = ctx.currentTime;
-    [69, 76, 81, 88].forEach((n, i) =>
-      sfxVoice(t + i * 0.045, 0.24, 'triangle', hz(n), hz(n), 0.16, 0.004, 4200, (i - 1.5) * 0.2, 0, b),
-    );
-    setTimeout(() => b.disconnect(), 600);
-  }
-
-  // A second selection fades out the previous mechanism, including its queued
-  // clicks. All cues run through the player's effects gain and mute controls.
-  const cueChannels = new Map();
-  function cue(channel, duration) {
-    if (!volume || sfxMuted || sfxVolume <= 0 || !init()) return null;
-    ctx.resume().catch(() => {});
-    const t = ctx.currentTime;
-    const old = cueChannels.get(channel);
-    if (old) old.gain.setTargetAtTime(0, t, 0.012);
-    const bus = ctx.createGain();
-    bus.connect(sfxMaster);
-    cueChannels.set(channel, bus);
-    setTimeout(() => {
-      if (cueChannels.get(channel) === bus) cueChannels.delete(channel);
-      bus.disconnect();
-    }, duration * 1000 + 120);
-    return (delay, len, shape, from, to, level, cutoff, pan = 0, attack = .002) =>
-      sfxVoice(t + delay, len, shape, from, to, level, attack, cutoff, pan, 0, bus);
-  }
-
-  function uiInstall(part, id) {
-    const play = cue('install', .62);
-    if (!play) return;
-    const pitch = [1.12, 1, .93, .86][id] || 1;
-    const latch = (at, pan, base) => {
-      const f = base * pitch;
-      play(at, .11, 'triangle', f * 1.65, f * .46, .25, 1100, pan);
-      play(at, .064, 'noise', 0, 0, .32, 2300 * pitch, pan);
-      play(at + .016, .12, 'sine', f * 5.82, f * 5.77, .057, 4400, pan);
-      play(at + .03, .055, 'noise', 0, 0, .17, 5600, pan);
-    };
-    play(0, .18, 'noise', 0, 0, .17, 1900, -.14, .038);
-    if (part === 'wings') {
-      play(0, .16, 'triangle', 230, 520, .095, 1100, 0, .06);
-      latch(.094, -.62, 188);
-      latch(.156, .62, 180);
-    } else if (part === 'engine') {
-      latch(.065, 0, 128);
-      play(.08, .46, 'sine', 54, 139 * pitch, .26, 600, 0, .095);
-      play(.09, .36, 'triangle', 114, 330 * pitch, .13, 1000, .17, .11);
-      play(.1, .39, 'noise', 0, 0, .16, 1200, -.15, .1);
-    } else {
-      play(.005, .17, 'sawtooth', 85, 54, .095, 500, 0, .042);
-      latch(.09, -.14, 138);
-      play(.1, .3, 'sine', 122, 45, .33, 540);
-      play(.162, .085, 'noise', 0, 0, .18, 1160, .24);
-    }
-  }
-
-  function overclockOn() {
-    const play = cue('clock', 1.15);
-    if (!play) return;
-    // A mechanical detent, rising twin turbines and a resolving fifth.
-    play(0, .073, 'noise', 0, 0, .27, 3800);
-    play(0, .16, 'triangle', 224, 65, .28, 960);
-    for (const side of [-1, 1]) {
-      play(.017, .42, 'triangle', 68 + side, 294 + side * 2, .17, 1800, side * .41, .235);
-      play(.04, .38, 'noise', 0, 0, .13, 3200, side * .55, .21);
-    }
-    play(.225, .52, 'sine', 132, 42, .38, 530);
-    play(.235, .45, 'plasma', 146.83, 147, .15, 1800, -.11);
-    play(.255, .38, 'noise', 0, 0, .21, 1300, .12);
-    play(.266, .56, 'triangle', 440, 440, .102, 2400, .32, .014);
-    play(.316, .66, 'sine', 587.33, 587.33, .084, 2200, -.32, .012);
-    play(.415, .55, 'sine', 880, 880, .036, 3200, .48);
-  }
-
-  function overclockOff() {
-    const play = cue('clock', .56);
-    if (!play) return;
-    play(0, .08, 'noise', 0, 0, .22, 2200);
-    play(.012, .35, 'triangle', 294, 69, .18, 1220, -.16, .015);
-    play(.03, .38, 'noise', 0, 0, .17, 1650, .16, .06);
-    play(.14, .21, 'sine', 147, 51, .26, 620);
-  }
-
-  function uiClick() {
-    if (!volume || sfxMuted || sfxVolume <= 0 || !init()) return;
-    ctx.resume().catch(() => {});
-    const b = ctx.createGain();
-    b.connect(sfxMaster);
-    const t = ctx.currentTime;
-    sfxVoice(t, 0.055, 'triangle', 640, 920, 0.14, 0.002, 4200, 0, 0, b);
-    sfxVoice(t, 0.025, 'noise', 0, 0, 0.09, 0.001, 4800, 0, 0, b);
-    setTimeout(() => b.disconnect(), 220);
-  }
-
-  function uiClose() {
-    if (!volume || sfxMuted || sfxVolume <= 0 || !init()) return;
-    ctx.resume().catch(() => {});
-    const b = ctx.createGain();
-    b.connect(sfxMaster);
-    const t = ctx.currentTime;
-    sfxVoice(t, 0.075, 'triangle', 520, 290, 0.14, 0.002, 2800, 0, 0, b);
-    setTimeout(() => b.disconnect(), 240);
-  }
-
-  function uiLaunch(overclock = false) {
-    if (!volume || sfxMuted || sfxVolume <= 0 || !init()) return;
-    ctx.resume().catch(() => {});
-    const b = ctx.createGain();
-    b.connect(sfxMaster);
-    const t = ctx.currentTime;
-    if (overclock) {
-      sfxVoice(t, 0.28, 'sawtooth', 98, 220, 0.24, 0.005, 2400, 0, 0, b);
-      sfxVoice(t, 0.24, 'sine', 165, 58, 0.42, 0.003, 900, 0, 0, b);
-      sfxVoice(t + 0.04, 0.22, 'plasma', 440, 880, 0.16, 0.005, 4200, 0, 0, b);
-    } else {
-      sfxVoice(t, 0.22, 'sine', 220, 440, 0.22, 0.004, 2400, 0, 0, b);
-      sfxVoice(t + 0.03, 0.2, 'triangle', 523.25, 783.99, 0.18, 0.004, 4200, 0.15, 0, b);
-      sfxVoice(t, 0.16, 'noise', 0, 0, 0.14, 0.006, 2600, 0, 0, b);
-    }
-    setTimeout(() => b.disconnect(), 480);
-  }
-
-  function uiRefund() {
-    if (!volume || sfxMuted || sfxVolume <= 0 || !init()) return;
-    ctx.resume().catch(() => {});
-    const b = ctx.createGain();
-    b.connect(sfxMaster);
-    const t = ctx.currentTime;
-    [81, 76, 72, 79].forEach((n, i) =>
-      sfxVoice(t + i * 0.04, 0.14, 'triangle', hz(n), hz(n) * 0.98, 0.15, 0.003, 3600, (i - 1.5) * 0.18, 0, b),
-    );
-    setTimeout(() => b.disconnect(), 450);
-  }
-
-  // Realistic mechanical / propulsion spacecraft SFX for each playable ship (zero musical bee-boops!)
-  function uiShip(rig = 'kestrel') {
-    if (!volume || sfxMuted || sfxVolume <= 0 || !init()) return;
-    ctx.resume().catch(() => {});
-    const bus = ctx.createGain();
-    bus.gain.value = 0.88;
-    bus.connect(sfxMaster);
-    const t = ctx.currentTime;
-    const tempNodes = [bus];
-
-    const sweptNoise = (start, dur, type, f0, f1, q, peak, atk = 0.015, panStart = 0, panEnd = panStart) => {
-      const src = ctx.createBufferSource();
-      src.buffer = noise;
-      src.loop = true;
-      const flt = ctx.createBiquadFilter();
-      flt.type = type;
-      flt.Q.value = q;
-      flt.frequency.setValueAtTime(Math.max(40, f0), start);
-      flt.frequency.exponentialRampToValueAtTime(Math.max(40, f1), start + dur);
-      const env = ctx.createGain();
-      env.gain.setValueAtTime(0.0001, start);
-      env.gain.exponentialRampToValueAtTime(Math.max(0.0002, peak), start + atk);
-      env.gain.exponentialRampToValueAtTime(0.0001, start + dur);
-      const pan = ctx.createStereoPanner();
-      pan.pan.setValueAtTime(panStart, start);
-      if (panEnd !== panStart) pan.pan.linearRampToValueAtTime(panEnd, start + dur);
-      src.connect(flt).connect(env).connect(pan).connect(bus);
-      src.start(start);
-      src.stop(start + dur + 0.03);
-      tempNodes.push(src, flt, env, pan);
-    };
-
-    const mechOsc = (start, dur, waveType, f0, f1, fltType, c0, c1, q, peak, atk = 0.006, panVal = 0) => {
-      const osc = ctx.createOscillator();
-      osc.type = waveType;
-      osc.frequency.setValueAtTime(Math.max(22, f0), start);
-      osc.frequency.exponentialRampToValueAtTime(Math.max(22, f1), start + dur);
-      const flt = ctx.createBiquadFilter();
-      flt.type = fltType;
-      flt.Q.value = q;
-      flt.frequency.setValueAtTime(Math.max(50, c0), start);
-      flt.frequency.exponentialRampToValueAtTime(Math.max(50, c1), start + dur);
-      const env = ctx.createGain();
-      env.gain.setValueAtTime(0.0001, start);
-      env.gain.exponentialRampToValueAtTime(Math.max(0.0002, peak), start + atk);
-      env.gain.exponentialRampToValueAtTime(0.0001, start + dur);
-      const pan = ctx.createStereoPanner();
-      pan.pan.value = panVal;
-      osc.connect(flt).connect(env).connect(pan).connect(bus);
-      osc.start(start);
-      osc.stop(start + dur + 0.03);
-      tempNodes.push(osc, flt, env, pan);
-    };
-
-    if (rig === 'falcon') {
-      // FALCON (Striker Jet): Fast twin-afterburner flyby whoosh + crisp pneumatic wing-flap snaps
-      sweptNoise(t, 0.34, 'bandpass', 240, 1950, 1.35, 0.34, 0.055, -0.45, 0.45);
-      sweptNoise(t + 0.09, 0.28, 'bandpass', 1700, 420, 1.2, 0.24, 0.03, 0.25, -0.15);
-      sweptNoise(t + 0.02, 0.16, 'highpass', 3200, 1600, 0.7, 0.14, 0.025, 0.15, 0.35);
-      // Twin hydraulic vane lock snaps (pure mechanical impulse)
-      sweptNoise(t + 0.01, 0.028, 'bandpass', 2600, 1900, 3.2, 0.28, 0.002, -0.2);
-      mechOsc(t + 0.01, 0.045, 'triangle', 165, 58, 'lowpass', 720, 180, 1.0, 0.28, 0.002, -0.18);
-      sweptNoise(t + 0.068, 0.024, 'bandpass', 3100, 2200, 3.6, 0.24, 0.002, 0.22);
-      mechOsc(t + 0.068, 0.04, 'triangle', 195, 72, 'lowpass', 820, 220, 1.0, 0.22, 0.002, 0.2);
-    } else if (rig === 'aegis') {
-      // AEGIS (Heavy Armored Cruiser): 500-ton hydraulic bulkhead clamp + deep heavy reactor rumble + pressure hiss
-      // Seismic sub-bass hull thump
-      mechOsc(t, 0.32, 'sine', 96, 33, 'lowpass', 260, 85, 0.8, 0.56, 0.004, 0);
-      // Deep detuned armored reactor growl (dark lowpass — heavy steel warship rumble)
-      mechOsc(t + 0.015, 0.42, 'sawtooth', 52, 62, 'lowpass', 460, 155, 2.2, 0.22, 0.035, -0.25);
-      mechOsc(t + 0.015, 0.42, 'sawtooth', 53.6, 63.8, 'lowpass', 440, 145, 2.2, 0.2, 0.035, 0.25);
-      // Pneumatic bulkhead pressure vent hiss
-      sweptNoise(t + 0.018, 0.22, 'bandpass', 1500, 420, 1.5, 0.26, 0.012, 0, 0);
-      // Heavy steel deadbolt lock clunk
-      mechOsc(t + 0.09, 0.075, 'triangle', 148, 48, 'lowpass', 620, 140, 1.2, 0.34, 0.002, 0);
-      sweptNoise(t + 0.09, 0.045, 'bandpass', 980, 480, 2.6, 0.24, 0.002, 0);
-    } else {
-      // KESTREL (Rail-Lance Interceptor): Sleek precision jet-turbine intake spool-up + magnetic rail breech lock
-      // Resonant turbine spool sweeping up through intake
-      sweptNoise(t, 0.32, 'bandpass', 340, 2850, 5.2, 0.28, 0.06, -0.18, 0.18);
-      sweptNoise(t + 0.02, 0.26, 'bandpass', 680, 1450, 1.4, 0.17, 0.04, 0.12, -0.12);
-      // Subtle low-mid electromagnetic railgun coil whine (filtered sawtooth, mechanical not melodic)
-      mechOsc(t + 0.01, 0.28, 'sawtooth', 128, 290, 'bandpass', 360, 1280, 3.8, 0.16, 0.04, 0);
-      mechOsc(t + 0.01, 0.28, 'sawtooth', 130.5, 294, 'bandpass', 380, 1320, 3.6, 0.13, 0.04, 0.15);
-      // Crisp titanium breech snap-lock at end of spool
-      sweptNoise(t + 0.14, 0.032, 'bandpass', 3600, 1800, 2.8, 0.26, 0.002, 0);
-      mechOsc(t + 0.14, 0.055, 'triangle', 220, 74, 'lowpass', 900, 200, 1.0, 0.26, 0.002, 0);
-    }
-
-    setTimeout(() => {
-      for (const n of tempNodes) {
-        try {
-          n.disconnect();
-        } catch {}
-      }
-    }, 620);
-  }
+  let menuAudio;
+  const menuCue = (name) => (...args) => {
+    if (!volume || !targetSfxGain() || !init()) return;
+    if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+    menuAudio ??= createMenuAudio(ctx, sfxMaster, noise, reverbImpulse);
+    menuAudio[name](...args);
+  };
 
   // Distinct live test-fire weapon previews inside Ship Forge (plays without needing an active gameplay session!)
   function uiWeaponPreview(kind = 'kestrel') {
@@ -1826,25 +1604,25 @@ export function createFlightAudio() {
     const suite = AMBIENT_SUITES[ambientSuiteIndex % AMBIENT_SUITES.length];
     const chord = suite.chords[ambientStep++ % suite.chords.length];
     const t = ctx.currentTime + 0.05;
+    // Overlap the pad tails across bars, leaving the middle clear for UI sounds.
+    const bar = suite.interval / 1000;
     chord.forEach((n, i) => {
-      sfxVoice(
-        t + i * 0.07,
-        4.7,
-        i === 0 ? 'sine' : i === 1 ? 'sawtooth' : 'triangle',
-        hz(n),
-        hz(n) * (i % 2 ? 1.003 : 0.997),
-        i === 0 ? 0.28 : i === 1 ? 0.085 : 0.145,
-        0.75,
-        i === 1 ? 820 : 1750 + i * 260,
-        (i - 2) * 0.3,
-        0,
-        ambientBus,
-      );
+      synthVoice({
+        t: t + i * .045, len: bar + 1.9,
+        waveType: i === 0 ? 'sine' : 'triangle',
+        freq: hz(n), detune: i > 1 ? 4 : 0,
+        level: i === 0 ? .12 : i === 1 ? .052 : .024,
+        attack: .88, hold: bar - 1.36,
+        cutoffStart: 520 + i * 90, cutoffEnd: 420, q: .48,
+        pan: [0, -.32, .46, -.6, .32][i], bus: ambientBus,
+      });
     });
-    // Gentle crystalline orbital arpeggio shimmer over the warm pad!
-    [0, 1.05, 2.1, 3.15].forEach((off, idx) => {
-      const note = chord[(idx + 2) % chord.length] + 12;
-      sfxVoice(t + off + 0.25, 1.25, 'triangle', hz(note), hz(note) * 1.002, 0.085, 0.04, 3200, (idx % 2 ? 0.36 : -0.36), 0, ambientBus);
+    [0, .25, .5, .75].forEach((step, i) => {
+      const freq = hz(chord[(i + 2) % chord.length] + 12);
+      const pan = i % 2 ? .47 : -.47;
+      const at = t + step * bar + .25;
+      sfxVoice(at, 1.65, 'triangle', freq, freq * 1.002, .059, .05, 2400, pan, 0, ambientBus);
+      sfxVoice(at + bar * .094, 1.4, 'sine', freq, freq * .998, .022, .09, 1700, -pan, 0, ambientBus);
     });
   }
 
@@ -1889,16 +1667,22 @@ export function createFlightAudio() {
     stopAmbient,
     death,
     effect,
-    uiBuy,
-    uiClick,
-    uiClose,
-    uiLaunch,
-    uiRefund,
-    uiShip,
-    uiInstall,
+    uiBuy: menuCue('buy'),
+    uiClick: menuCue('click'),
+    uiClose: menuCue('close'),
+    uiOpen: menuCue('open'),
+    uiLaunch: menuCue('launch'),
+    uiRefund: menuCue('refund'),
+    uiShip: menuCue('ship'),
+    uiSelect: menuCue('select'),
+    uiInstall: menuCue('install'),
+    uiPaint: menuCue('paint'),
+    uiSlot: menuCue('slot'),
+    uiSave: menuCue('save'),
+    uiError: menuCue('error'),
     uiWeaponPreview,
-    overclockOn,
-    overclockOff,
+    overclockOn: menuCue('overclockOn'),
+    overclockOff: menuCue('overclockOff'),
     shuffleRun(seed = Date.now()) {
       waveOrder = shuffleIndices(SECTOR_SCORES.length, seed * 13 + 7);
       bossOrder = shuffleIndices(BOSS_SCORES.length, seed * 29 + 19);

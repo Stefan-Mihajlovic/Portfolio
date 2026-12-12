@@ -75,12 +75,16 @@
           </div>
 
           <div id="contract-hud" class="contract-hud" hidden>
+            <svg class="contract-emblem" viewBox="0 0 36 40" fill="none" aria-hidden="true">
+              <path d="M18 1 34 10V29L18 39 2 29V10Z" stroke="currentColor" stroke-width="1.5"/>
+              <path d="m18 7 3 9 9 3-9 3-3 10-3-10-9-3 9-3Z" fill="currentColor"/>
+            </svg>
             <div class="contract-head">
-              <span class="contract-tag">CONTRACT</span>
-              <b id="contract-text">GRAZE 6 BULLETS</b>
+              <span class="contract-tag">Contract</span>
               <span id="contract-prog" class="contract-prog">0/6</span>
+              <b id="contract-text">Graze 5 bullets</b>
+              <div class="contract-track" aria-hidden="true"><i id="contract-fill"></i></div>
             </div>
-            <div class="contract-track" aria-hidden="true"><i id="contract-fill"></i></div>
           </div>
 
           <div class="hud-bottom-center" id="shield-hud">
@@ -189,7 +193,10 @@
 
       <section id="panel" aria-labelledby="title">
         <div class="menu-stack">
-          <span id="pause-kicker" class="pause-kicker" hidden>SECTOR 01 · WAVE 01 · KESTREL</span>
+          <div class="pause-scene" aria-hidden="true">
+            <canvas id="pause-preview" width="224" height="224"></canvas>
+          </div>
+          <span id="pause-kicker" class="pause-kicker" hidden></span>
           <h1 id="title">Low Orbit</h1>
           <p id="message">Select ship</p>
 
@@ -458,114 +465,118 @@
       </section>
 
       <dialog id="settings-dialog" class="modal-sheet settings-sheet" closedby="any" aria-labelledby="settings-title">
-        <form method="dialog" class="modal-head">
-          <div>
-            <span class="settings-kicker">FLIGHT COMPUTER</span>
-            <h2 id="settings-title">Settings</h2>
-          </div>
-          <button type="submit" class="modal-close" aria-label="Close settings" autofocus>×</button>
-        </form>
+        <div class="settings-main">
+          <form method="dialog" class="modal-head">
+            <div>
+              <h2 id="settings-title">Settings</h2>
+            </div>
+            <button type="submit" class="modal-close" aria-label="Close settings" autofocus>×</button>
+          </form>
 
-        <div class="settings-body">
-          <div class="settings-group">
-            <h3 class="settings-group-title">Audio</h3>
+          <div class="settings-body">
+            <div class="settings-group">
+              <h3 class="settings-group-title">Audio</h3>
 
-            <div class="setting-row setting-slider-row">
-              <div class="setting-label-wrap">
-                <label for="set-master-vol">Master Volume</label>
-                <output id="set-master-out" for="set-master-vol">35%</output>
+              <div class="setting-row setting-slider-row">
+                <div class="setting-label-wrap">
+                  <label for="set-master-vol">Master Volume</label>
+                  <output id="set-master-out" for="set-master-vol">35%</output>
+                </div>
+                <div class="setting-slider-ctrl">
+                  <button id="set-master-mute" type="button" class="setting-mute-btn" aria-pressed="false" aria-label="Mute all audio" title="Mute all audio">
+                    <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M11 5 6 9H2v6h4l5 4V5Z" />
+                      <path class="vol-waves" d="M15.54 8.46a5 5 0 0 1 0 7.07M19.07 4.93a10 10 0 0 1 0 14.14" />
+                      <path class="vol-mute-x" d="m22 9-6 6M16 9l6 6" />
+                    </svg>
+                  </button>
+                  <input id="set-master-vol" class="setting-range" type="range" min="0" max="100" value="35" />
+                </div>
               </div>
-              <div class="setting-slider-ctrl">
-                <button id="set-master-mute" type="button" class="setting-mute-btn" aria-pressed="false" aria-label="Mute all audio" title="Mute all audio">
-                  <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M11 5 6 9H2v6h4l5 4V5Z" />
-                    <path class="vol-waves" d="M15.54 8.46a5 5 0 0 1 0 7.07M19.07 4.93a10 10 0 0 1 0 14.14" />
-                    <path class="vol-mute-x" d="m22 9-6 6M16 9l6 6" />
-                  </svg>
+
+              <div class="setting-row setting-slider-row">
+                <div class="setting-label-wrap">
+                  <label for="set-music-vol">Music</label>
+                  <div class="setting-inline-right">
+                    <output id="set-music-out" for="set-music-vol">100%</output>
+                    <button id="set-music-toggle" type="button" class="setting-switch" role="switch" aria-checked="true" aria-label="Toggle music">
+                      <span class="setting-switch-knob" aria-hidden="true"></span>
+                    </button>
+                  </div>
+                </div>
+                <input id="set-music-vol" class="setting-range" type="range" min="0" max="100" value="100" />
+              </div>
+
+              <div class="setting-row setting-slider-row">
+                <div class="setting-label-wrap">
+                  <label for="set-sfx-vol">Sound Effects</label>
+                  <div class="setting-inline-right">
+                    <output id="set-sfx-out" for="set-sfx-vol">100%</output>
+                    <button id="set-sfx-toggle" type="button" class="setting-switch" role="switch" aria-checked="true" aria-label="Toggle sound effects">
+                      <span class="setting-switch-knob" aria-hidden="true"></span>
+                    </button>
+                  </div>
+                </div>
+                <input id="set-sfx-vol" class="setting-range" type="range" min="0" max="100" value="100" />
+              </div>
+            </div>
+
+            <div class="settings-group">
+              <h3 class="settings-group-title">Gameplay</h3>
+
+              <div class="setting-row setting-toggle-row">
+                <div>
+                  <strong>Screen Shake</strong>
+                  <small>Shake on impact and explosions</small>
+                </div>
+                <button id="set-shake-toggle" type="button" class="setting-switch" role="switch" aria-checked="true" aria-label="Toggle screen shake">
+                  <span class="setting-switch-knob" aria-hidden="true"></span>
                 </button>
-                <input id="set-master-vol" class="setting-range" type="range" min="0" max="100" value="35" />
               </div>
-            </div>
 
-            <div class="setting-row setting-slider-row">
-              <div class="setting-label-wrap">
-                <label for="set-music-vol">Music</label>
-                <div class="setting-inline-right">
-                  <output id="set-music-out" for="set-music-vol">100%</output>
-                  <button id="set-music-toggle" type="button" class="setting-switch" role="switch" aria-checked="true" aria-label="Toggle music">
-                    <span class="setting-switch-knob" aria-hidden="true"></span>
-                  </button>
+              <div class="setting-row setting-toggle-row">
+                <div>
+                  <strong>Auto-Fire by Default</strong>
+                  <small>Start each run firing automatically</small>
                 </div>
+                <button id="set-autofire-toggle" type="button" class="setting-switch" role="switch" aria-checked="false" aria-label="Toggle auto-fire by default">
+                  <span class="setting-switch-knob" aria-hidden="true"></span>
+                </button>
               </div>
-              <input id="set-music-vol" class="setting-range" type="range" min="0" max="100" value="100" />
-            </div>
 
-            <div class="setting-row setting-toggle-row">
-              <div>
-                <strong id="set-track-name">Orbital Horizon</strong>
-                <small id="set-track-meta">Orbital Ambient · 37 tracks</small>
-              </div>
-              <button id="set-track-skip" type="button" class="setting-seg-btn setting-track-btn" aria-label="Next music track">NEXT ›</button>
-            </div>
-
-            <div class="setting-row setting-slider-row">
-              <div class="setting-label-wrap">
-                <label for="set-sfx-vol">Sound Effects</label>
-                <div class="setting-inline-right">
-                  <output id="set-sfx-out" for="set-sfx-vol">100%</output>
-                  <button id="set-sfx-toggle" type="button" class="setting-switch" role="switch" aria-checked="true" aria-label="Toggle sound effects">
-                    <span class="setting-switch-knob" aria-hidden="true"></span>
-                  </button>
+              <div class="setting-row setting-toggle-row">
+                <div>
+                  <strong>Score &amp; Hit Popups</strong>
+                  <small>Show points and hits during flight</small>
                 </div>
+                <button id="set-popups-toggle" type="button" class="setting-switch" role="switch" aria-checked="true" aria-label="Toggle score and hit popups">
+                  <span class="setting-switch-knob" aria-hidden="true"></span>
+                </button>
               </div>
-              <input id="set-sfx-vol" class="setting-range" type="range" min="0" max="100" value="100" />
-            </div>
-          </div>
 
-          <div class="settings-group">
-            <h3 class="settings-group-title">Gameplay &amp; Controls</h3>
-
-            <div class="setting-row setting-toggle-row">
-              <div>
-                <strong>Screen Shake</strong>
-                <small>Camera punch on hits &amp; explosions</small>
-              </div>
-              <button id="set-shake-toggle" type="button" class="setting-switch" role="switch" aria-checked="true" aria-label="Toggle screen shake">
-                <span class="setting-switch-knob" aria-hidden="true"></span>
-              </button>
-            </div>
-
-            <div class="setting-row setting-toggle-row">
-              <div>
-                <strong>Auto-Fire by Default</strong>
-                <small>Start every run with cannons on auto</small>
-              </div>
-              <button id="set-autofire-toggle" type="button" class="setting-switch" role="switch" aria-checked="false" aria-label="Toggle auto-fire by default">
-                <span class="setting-switch-knob" aria-hidden="true"></span>
-              </button>
-            </div>
-
-            <div class="setting-row setting-toggle-row">
-              <div>
-                <strong>Score &amp; Hit Popups</strong>
-                <small>Floating combat callouts &amp; points</small>
-              </div>
-              <button id="set-popups-toggle" type="button" class="setting-switch" role="switch" aria-checked="true" aria-label="Toggle score and hit popups">
-                <span class="setting-switch-knob" aria-hidden="true"></span>
-              </button>
-            </div>
-
-            <div class="setting-row setting-toggle-row setting-touch-only">
-              <div>
-                <strong>Dash &amp; Nova Side</strong>
-                <small>Thumb trigger placement on screen</small>
-              </div>
-              <div class="setting-seg" role="group" aria-label="Touch trigger side">
-                <button id="set-side-left" type="button" class="setting-seg-btn" aria-pressed="false">LEFT</button>
-                <button id="set-side-right" type="button" class="setting-seg-btn" aria-pressed="true">RIGHT</button>
+              <div class="setting-row setting-toggle-row setting-touch-only">
+                <div>
+                  <strong>Dash &amp; Nova Side</strong>
+                  <small>Thumb trigger placement on screen</small>
+                </div>
+                <div class="setting-seg" role="group" aria-label="Touch trigger side">
+                  <button id="set-side-left" type="button" class="setting-seg-btn" aria-pressed="false">LEFT</button>
+                  <button id="set-side-right" type="button" class="setting-seg-btn" aria-pressed="true">RIGHT</button>
+                </div>
               </div>
             </div>
           </div>
+        </div>
+
+        <div class="setting-row setting-toggle-row track-player">
+          <svg viewBox="0 0 30 28" width="26" height="28" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true">
+            <path d="M3 12v4m6-10v16m6-19v22m6-16v10m6-8v6"/>
+          </svg>
+          <div>
+            <strong id="set-track-name">Orbital Horizon</strong>
+            <small id="set-track-meta">Orbital Ambient · 37 tracks</small>
+          </div>
+          <button id="set-track-skip" type="button" class="setting-seg-btn setting-track-btn" aria-label="Next music track"><svg width="18" height="18" viewBox="0 0 18 18" fill="currentColor" aria-hidden="true"><path d="M3 2v14l10-7zM13 2h2v14h-2z"/></svg></button>
         </div>
       </dialog>
 
@@ -651,33 +662,15 @@
 
       <dialog id="hangar" class="modal-sheet" closedby="any" aria-labelledby="hangar-title">
         <form method="dialog" class="modal-head">
-          <div>
-            <h2 id="hangar-title">Upgrades</h2>
-            <p class="modal-sub">Each ship has its own upgrades. Select a ship below.</p>
+          <div class="hangar-identity">
+            <canvas id="hangar-preview" width="144" height="144" aria-hidden="true"></canvas>
+            <div><span id="hangar-ship"></span><h2 id="hangar-title">Upgrades</h2></div>
           </div>
           <div class="hangar-head-right">
             <span class="hangar-balance"><i class="coin-dot" aria-hidden="true"></i><b id="hangar-coins">0</b></span>
             <button type="submit" class="modal-close" aria-label="Close upgrades">×</button>
           </div>
         </form>
-        <div id="hangar-tabs" class="hangar-tabs" role="tablist" aria-label="Ship upgrades">
-          <button type="button" class="hangar-tab" role="tab" data-tab="kestrel" aria-selected="true">
-            <canvas class="tab-preview" data-ship="kestrel" width="64" height="64" aria-hidden="true"></canvas>
-            <span>Kestrel</span>
-          </button>
-          <button type="button" class="hangar-tab" role="tab" data-tab="falcon" aria-selected="false">
-            <canvas class="tab-preview" data-ship="falcon" width="64" height="64" aria-hidden="true"></canvas>
-            <span>Falcon</span>
-          </button>
-          <button type="button" class="hangar-tab" role="tab" data-tab="aegis" aria-selected="false">
-            <canvas class="tab-preview" data-ship="aegis" width="64" height="64" aria-hidden="true"></canvas>
-            <span>Aegis</span>
-          </button>
-          <button type="button" class="hangar-tab" role="tab" data-tab="custom" aria-selected="false">
-            <canvas class="tab-preview" data-ship="custom" width="64" height="64" aria-hidden="true"></canvas>
-            <span>Custom</span>
-          </button>
-        </div>
         <div id="upgrade-list" class="upgrade-list"></div>
         <div id="skin-section-label" class="hangar-section-label">Ship Livery</div>
         <div id="skin-list" class="skin-list"></div>

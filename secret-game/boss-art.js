@@ -367,6 +367,25 @@ function drawDestroyedSocket(ctx, x, y, r, age) {
 
 // --- 12 BESPOKE FLAGSHIP CHASSIS RENDERERS ---
 
+// Fixed hull outlines are compiled once. Moving parts remain in ship-local
+// coordinates so the damage sockets, charge indicators and escorts stay aligned.
+const hullPaths = new Map();
+function plate(ctx, outline, fill, edge = 2.5) {
+  let path = hullPaths.get(outline);
+  if (!path) {
+    path = new Path2D(outline);
+    hullPaths.set(outline, path);
+  }
+  ctx.fillStyle = fill;
+  ctx.fill(path);
+  if (edge) {
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = edge;
+    ctx.lineJoin = 'round';
+    ctx.stroke(path);
+  }
+}
+
 export function drawChassisBody(ctx, b, charging) {
   const pal = b.palette;
   const { armor, secondary, trim, light } = pal;
@@ -385,7 +404,29 @@ export function drawChassisBody(ctx, b, charging) {
   const thrusterBoost = b.dive ? 1.75 : b.isFinalPhase ? 1.32 : 1;
   const thrusterCol = b.isFinalPhase ? '#ff8b52' : light;
 
+  const enamel = flash ? PAPER : pal.highlight;
+  const panel = (path, fill = bodyGrad, edge) => plate(ctx, path, fill, edge);
+  const inset = (path, fill = trimFill) => panel(path, fill, 0);
+  function pair(draw) {
+    for (const side of [-1, 1]) {
+      ctx.save();
+      ctx.scale(side, 1);
+      draw();
+      ctx.restore();
+    }
+  }
+  function drive(x, y, width, length) {
+    drawThrusterPlume(ctx, x, y, width, length, thrusterCol, b.age, thrusterBoost);
+    ctx.fillStyle = thrusterCol;
+    ctx.fillRect(x - width * .45, y, width * .9, 2);
+  }
+
   if (b.chassis === 'catamaran') {
+    // A narrow keel between the separated engine booms.
+    panel('M-13 -10L-8 -30H8L13 -10L11 20L0 42L-11 20Z', secFill);
+    inset('M-6 21L0 36L6 21L0 25Z', light);
+    drawVentSlats(ctx, 0, -26, 11, 3, 4);
+
     // TWIN DREADNOUGHT: Massive dual beveled pontoons + armored reactor bridge + 4 rear thrusters
     drawThrusterPlume(ctx, -40, -34, 9, 22, thrusterCol, b.age, thrusterBoost);
     drawThrusterPlume(ctx, -28, -36, 7, 17, thrusterCol, b.age, thrusterBoost);
@@ -486,8 +527,20 @@ export function drawChassisBody(ctx, b, charging) {
     drawBridgeVisor(ctx, 0, -10, 18, 9, '#9bf3f7');
     drawReactorCore(ctx, 0, 6, 10, light, charging, b.age, b.exposedFor > 0, b.isFinalPhase, 'slit');
   } else if (b.chassis === 'citadel') {
-    // RING CITADEL: Counter-rotating crenellated orbital ring-fortress + brass gyro + iris core
+    // Ring Citadel carries its rotating cage inside a forked cruiser.
+    pair(() => {
+      drive(25, -42, 15, 36);
+      panel('M5 -26L15 -40H34L40 -22L56 -13L64 4L54 0L44 13L28 19L20 35L7 29Z', secFill);
+      panel('M17 -39H33L36 -21L49 -12L40 6L25 17L17 7Z');
+      inset('M21 -36H30L33 -22L29 -24Z M39 -16L46 -11L40 -4Z', paperCut);
+      drawVentSlats(ctx, 27, -29, 10, 3, 3.5);
+      panel('M11 10L26 15L17 41L0 54L0 19Z');
+      inset('M4 28L17 22L10 39L4 45Z', enamel);
+    });
+    panel('M-13 -29L0 -37L13 -29L18 -8H-18Z', trimFill);
+    drawBridgeVisor(ctx, 0, -27, 22, 9, light);
     ctx.save();
+    ctx.scale(.52, .52);
     ctx.rotate(b.age * (0.42 + b.phase * 0.16));
     // Outer 8-sector armor fortress ring
     const outerPts = [];
@@ -524,6 +577,7 @@ export function drawChassisBody(ctx, b, charging) {
 
     // Inner counter-rotating gyro ring
     ctx.save();
+    ctx.scale(.56, .56);
     ctx.rotate(-b.age * (0.85 + b.phase * 0.22));
     ctx.fillStyle = trimFill;
     ctx.strokeStyle = INK;
@@ -558,177 +612,54 @@ export function drawChassisBody(ctx, b, charging) {
     }
     ctx.restore();
 
-    drawReactorCore(ctx, 0, 0, 12.5, light, charging, b.age, b.exposedFor > 0, b.isFinalPhase);
+    drawReactorCore(ctx, 0, 0, 9, light, charging, b.age, b.exposedFor > 0, b.isFinalPhase);
   } else if (b.chassis === 'monolith') {
-    // PRISM MONOLITH: Faceted stealth-obsidian triangular dreadnought with glowing rune channels
-    drawThrusterPlume(ctx, -20, -34, 10, 22, thrusterCol, b.age, thrusterBoost);
-    drawThrusterPlume(ctx, 20, -34, 10, 22, thrusterCol, b.age, thrusterBoost);
-
-    // Outer stepped stealth delta hull
-    drawPolygon(
-      ctx,
-      [
-        [0, 48],
-        [24, 18],
-        [52, -22],
-        [36, -34],
-        [14, -26],
-        [0, -36],
-        [-14, -26],
-        [-36, -34],
-        [-52, -22],
-        [-24, 18],
-      ],
-      bodyGrad,
-      INK,
-      3,
-    );
-    // Faceted stealth shadow half + ceramic highlight edge
-    drawPolygon(
-      ctx,
-      [
-        [0, 44],
-        [0, -32],
-        [14, -23],
-        [34, -30],
-        [48, -20],
-        [22, 16],
-      ],
-      'rgba(10, 16, 29, 0.24)',
-      null,
-      0,
-    );
-    drawPolygon(
-      ctx,
-      [
-        [-34, -30],
-        [-48, -21],
-        [-22, 16],
-        [-18, 12],
-        [-42, -19],
-        [-31, -26],
-      ],
-      paperCut,
-      null,
-      0,
-    );
-
-    // Mid-tier raised triangular carapace
-    drawPolygon(
-      ctx,
-      [
-        [0, 32],
-        [33, -17],
-        [0, -24],
-        [-33, -17],
-      ],
-      secFill,
-      INK,
-      2,
-    );
-    // Glowing geometric circuit channels along flanks
-    ctx.strokeStyle = b.exposedFor > 0 ? '#98ffdc' : light;
-    ctx.lineWidth = 2;
-    for (const side of [-1, 1]) {
-      ctx.beginPath();
-      ctx.moveTo(side * 10, -20);
-      ctx.lineTo(side * 25, -14);
-      ctx.lineTo(side * 12, 12);
-      ctx.stroke();
-    }
-    // Inner armored triangular well
-    drawPolygon(
-      ctx,
-      [
-        [0, 20],
-        [18, -10],
-        [-18, -10],
-      ],
-      trimFill,
-      INK,
-      1.8,
-    );
+    // A stealth delta with swept, split wingtips and a narrow central spine.
+    pair(() => {
+      drive(16, -35, 12, 32);
+      panel('M5 -21L21 -26L64 -40L53 -17L61 -20L53 8L27 14L7 37Z', secFill);
+      panel('M11 -12L58 -35L47 -16L28 7L12 13Z');
+      inset('M17 -10L57 -34L38 -18Z', paperCut);
+      inset('M25 -7L47 -20L33 -4L21 2Z');
+      inset('M23 3L32 -2L29 2L22 6Z M48 -10L55 -15L53 -10L46 -6Z', light);
+      panel('M6 -13L12 -32H22L28 -12L18 22L0 49L2 4Z', armor);
+      inset('M13 -29H20L24 -13L15 6L18 -14Z', enamel);
+      inset('M18 8L24 -5L18 16L9 29Z', light);
+    });
+    panel('M0 -45L15 -9L9 24L0 46L-9 24L-15 -9Z', secFill);
+    inset('M0 -39L9 -14L0 -20L-9 -14Z', enamel);
+    drawBridgeVisor(ctx, 0, 17, 13, 9, light);
     drawReactorCore(ctx, 0, -1, 10, light, charging, b.age, b.exposedFor > 0, b.isFinalPhase, 'diamond');
   } else if (b.chassis === 'carrier') {
-    // SIEGE CARRIER: Supercarrier flight deck + animated runway lights + offset bridge island + quad thrusters
-    for (const tx of [-38, -22, 22, 38]) {
-      drawThrusterPlume(ctx, tx, -22, 8, 19, thrusterCol, b.age, thrusterBoost);
-    }
-    // Main armored supercarrier hull
-    drawPolygon(
-      ctx,
-      [
-        [-54, -22],
-        [54, -22],
-        [62, -6],
-        [60, 16],
-        [44, 30],
-        [-44, 30],
-        [-60, 16],
-        [-62, -6],
-      ],
-      bodyGrad,
-      INK,
-      3,
-    );
-    // Ceramic top-edge bevel trim
-    ctx.fillStyle = paperCut;
-    ctx.fillRect(-51, -20, 102, 3.5);
-
-    // Twin armored recessed launch runways with animated chase-lights!
-    for (const side of [-1, 1]) {
-      const rx = side < 0 ? -50 : 28;
-      ctx.fillStyle = '#111826';
-      ctx.strokeStyle = INK;
-      ctx.lineWidth = 1.8;
-      ctx.fillRect(rx, -14, 22, 38);
-      ctx.strokeRect(rx, -14, 22, 38);
-      // Hazard deck lip at launch edge
-      drawHazardStripes(ctx, rx, 20, 22, 4.5, light);
-      // Animated scrolling runway guide lights
-      const step = Math.floor(b.age * 7) % 4;
-      for (let i = 0; i < 4; i++) {
-        const ly = -10 + i * 7.5;
-        const lit = i === step;
-        ctx.fillStyle = lit ? '#ffffff' : light + '55';
-        ctx.fillRect(rx + 6, ly, 10, lit ? 2.8 : 2);
+    // Parallel flight decks, a raised bridge and a long launch trench.
+    pair(() => {
+      drive(34, -39, 16, 35);
+      drive(13, -29, 9, 21);
+      panel('M2 -20L31 -26L53 -17L64 -3L59 16L32 34L5 29Z', secFill);
+      panel('M18 -18L26 -37H44L47 -20L38 20L24 34L15 19Z');
+      panel('M26 -30H40L35 8L24 19Z', trimFill, 1.6);
+      inset('M27 -29H30L27 11L26 13Z M40 -13L44 -18L40 4L37 9Z', paperCut);
+      inset('M47 -16L57 -6L60 1L48 -6Z', enamel);
+      for (let i = 0; i < 5; i++) {
+        ctx.fillStyle = (Math.floor(b.age * 10) % 5 === i) ? PAPER : light + '85';
+        ctx.fillRect(34 - i * .85, -25 + i * 7, 2.5, 4);
       }
-    }
-
-    // Elevated central armored command superstructure
-    drawPolygon(
-      ctx,
-      [
-        [-21, -28],
-        [21, -28],
-        [24, 18],
-        [14, 28],
-        [-14, 28],
-        [-24, 18],
-      ],
-      secFill,
-      INK,
-      2.4,
-    );
-    drawVentSlats(ctx, 0, -24, 24, 3, 4);
-    drawBridgeVisor(ctx, 0, -10, 26, 10, '#8cf5ff');
-    // Rotating radar sweep dish on starboard bridge roof
-    ctx.save();
-    ctx.translate(12, -20);
-    ctx.rotate(b.age * 2.6);
-    ctx.strokeStyle = PAPER;
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(-6, 0);
-    ctx.lineTo(6, 0);
-    ctx.stroke();
-    ctx.restore();
-
-    drawReactorCore(ctx, 0, 10, 10, light, charging, b.age, b.exposedFor > 0, b.isFinalPhase, 'slit');
+      drawHazardStripes(ctx, 41, -6, 13, 4, light);
+    });
+    panel('M-16 -28H16L19 -12L14 32L8 48H-8L-14 32L-19 -12Z');
+    panel('M-12 -6H12L9 31L5 43H-5L-9 31Z', trimFill, 1.8);
+    inset('M-7 22L0 26L7 22L5 28L0 31L-5 28Z M-4 32L0 35L4 32L0 40Z', light);
+    drawVentSlats(ctx, 0, -24, 20, 3, 3.4);
+    drawBridgeVisor(ctx, 0, -9, 30, 10, '#8cf5ff');
+    drawReactorCore(ctx, 0, 9, 10, light, charging, b.age, b.exposedFor > 0, b.isFinalPhase, 'slit');
   } else if (b.chassis === 'leviathan') {
     // VOID LEVIATHAN: Biomechanical armored manta with ribbed membranes + glowing gill vents
-    drawThrusterPlume(ctx, -16, -30, 8, 22, thrusterCol, b.age, thrusterBoost);
-    drawThrusterPlume(ctx, 16, -30, 8, 22, thrusterCol, b.age, thrusterBoost);
+    pair(() => {
+      drive(17, -34, 10, 28);
+      panel('M10 -10L11 -32H23L28 -12Z', secFill);
+      panel('M6 9L23 13L19 30L0 43L0 20Z');
+      inset('M4 28L17 20L12 31L4 37Z', light);
+    });
 
     // Sweeping outer armored manta wings
     ctx.beginPath();
@@ -805,69 +736,34 @@ export function drawChassisBody(ctx, b, charging) {
     drawBridgeVisor(ctx, 0, 12, 16, 8, light);
     drawReactorCore(ctx, 0, -5, 11, light, charging, b.age, b.exposedFor > 0, b.isFinalPhase, 'hex');
   } else if (b.chassis === 'hive') {
-    // SWARM MOTHER: Armored hex carapace + 6 pulsing brood chambers + forward mandibles
-    drawThrusterPlume(ctx, -18, -38, 8, 18, thrusterCol, b.age, thrusterBoost);
-    drawThrusterPlume(ctx, 18, -38, 8, 18, thrusterCol, b.age, thrusterBoost);
-
-    // Forward armored chitin mandibles
-    for (const side of [-1, 1]) {
+    // Brood chambers sit between two pairs of articulated insect wings.
+    pair(() => {
+      drive(11, -38, 10, 26);
       ctx.save();
-      ctx.scale(side, 1);
-      drawPolygon(
-        ctx,
-        [
-          [14, 24],
-          [30, 32],
-          [22, 48],
-          [10, 42],
-          [16, 35],
-        ],
-        secFill,
-        INK,
-        2.4,
-      );
-      drawPolygon(
-        ctx,
-        [
-          [26, 33],
-          [21, 44],
-          [17, 42],
-          [22, 34],
-        ],
-        paperCut,
-        null,
-        0,
-      );
+      ctx.rotate(.056 * Math.sin(b.age * 4));
+      panel('M9 -18Q29 -45 65 -33L46 -13L29 -3L14 1Z');
+      inset('M22 -22Q37 -36 58 -32L33 -24Z', paperCut);
+      inset('M31 -15L55 -29L43 -16L28 -9Z');
+      inset('M36 -13L49 -22L42 -14Z', light);
+      panel('M20 -4L45 -8L59 -2L47 11L26 17Z', secFill);
+      inset('M31 0L54 -3L44 5L30 11Z', enamel);
       ctx.restore();
-    }
-
-    // Outer beveled hexagonal hull
-    const hexOuter = [];
-    for (let i = 0; i < 6; i++) {
-      const a = (i * TAU) / 6 - Math.PI / 6;
-      hexOuter.push([Math.cos(a) * 45, Math.sin(a) * 45]);
-    }
-    drawPolygon(ctx, hexOuter, bodyGrad, INK, 3);
-
-    // Ceramic hex top bevels
-    ctx.strokeStyle = paperCut;
-    ctx.lineWidth = 2.4;
-    ctx.beginPath();
-    ctx.moveTo(hexOuter[4][0] * 0.9, hexOuter[4][1] * 0.9);
-    ctx.lineTo(hexOuter[5][0] * 0.9, hexOuter[5][1] * 0.9);
-    ctx.lineTo(hexOuter[0][0] * 0.9, hexOuter[0][1] * 0.9);
-    ctx.stroke();
-
+      panel('M14 8L36 14L39 30L18 52L23 31L9 22Z');
+      inset('M27 21L34 26L23 42L29 29Z', light);
+    });
+    panel('M0 -45L19 -29L29 0L17 28L0 42L-17 28L-29 0L-19 -29Z', secFill);
+    inset('M-11 -30L0 -40L11 -30L0 -33Z M-13 25L0 31L13 25L0 39Z', enamel);
+    drawBridgeVisor(ctx, 0, 29, 17, 9, light);
     // 6 recessed hexagonal brood-hatchery cells pulsing with swarm energy
     for (let i = 0; i < 6; i++) {
       const a = (i * TAU) / 6;
-      const cx = Math.cos(a) * 24;
-      const cy = Math.sin(a) * 24;
+      const cx = Math.cos(a) * 21;
+      const cy = Math.sin(a) * 22;
       const cellPulse = 0.55 + 0.45 * Math.sin(b.age * 7 + i * 1.1);
       const cellPts = [];
       for (let k = 0; k < 6; k++) {
         const ka = (k * TAU) / 6;
-        cellPts.push([cx + Math.cos(ka) * 9.5, cy + Math.sin(ka) * 9.5]);
+        cellPts.push([cx + Math.cos(ka) * 7.8, cy + Math.sin(ka) * 7.8]);
       }
       drawPolygon(ctx, cellPts, trimFill, INK, 1.6);
       ctx.fillStyle = b.isFinalPhase ? `rgba(255, 134, 88, ${cellPulse})` : `rgba(158, 255, 200, ${cellPulse})`;
@@ -1158,7 +1054,21 @@ export function drawChassisBody(ctx, b, charging) {
       ctx.fill();
     }
   } else if (b.chassis === 'eclipse') {
-    // SOLAR ECLIPSE: 6 curved solar-sail armor blades + astrolabe ring + obsidian singularity with corona glow
+    // Split crescent hull wrapping around a suspended singularity.
+    pair(() => {
+      drive(19, -36, 14, 37);
+      panel('M4 -22L14 -34L31 -33Q64 -21 62 9Q60 39 30 51Q47 30 29 12L7 3Z', secFill);
+      panel('M16 -31L29 -31Q57 -20 58 4L51 24L37 5L34 -10L14 -17Z');
+      inset('M21 -28Q44 -28 54 -6L39 -14Z', paperCut);
+      inset('M31 -21Q50 -13 53 -4L40 -8Z');
+      inset('M54 17Q52 34 37 45L46 30Z', light);
+      panel('M7 -25L21 -26L33 -10L32 14L20 29L23 10L21 -8Z', armor);
+      inset('M18 -23L30 -9L29 5L24 -9Z', enamel);
+    });
+    panel('M-15 -23L0 -40L15 -23L8 -16H-8Z', trimFill);
+    drawBridgeVisor(ctx, 0, -27, 18, 8, light);
+    ctx.save();
+    ctx.scale(.79, .79);
     // Outer fiery corona accretion halo
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
@@ -1170,41 +1080,6 @@ export function drawChassisBody(ctx, b, charging) {
     ctx.beginPath();
     ctx.arc(0, 0, 44, 0, TAU);
     ctx.fill();
-    ctx.restore();
-
-    // 6 counter-rotating curved solar-sail blades
-    ctx.save();
-    ctx.rotate(-b.age * (0.72 + b.phase * 0.32));
-    for (let i = 0; i < 6; i++) {
-      ctx.rotate(TAU / 6);
-      drawPolygon(
-        ctx,
-        [
-          [18, -7],
-          [40, -18],
-          [54, -10],
-          [44, 8],
-          [22, 8],
-        ],
-        bodyGrad,
-        INK,
-        2.5,
-      );
-      drawPolygon(
-        ctx,
-        [
-          [22, -5],
-          [39, -14],
-          [48, -9],
-          [38, -4],
-        ],
-        paperCut,
-        null,
-        0,
-      );
-      ctx.fillStyle = trimFill;
-      ctx.fillRect(24, 0, 16, 4);
-    }
     ctx.restore();
 
     // Counter-rotating brass/gold astrolabe inner ring
@@ -1242,161 +1117,42 @@ export function drawChassisBody(ctx, b, charging) {
     ctx.beginPath();
     ctx.arc(0, 0, 2.5 + charging * 2.5, 0, TAU);
     ctx.fill();
+    ctx.restore();
   } else if (b.chassis === 'bastion') {
-    // NEW #11 — AEGIS FORTRESS: Colossal heavy siege bastion with interlocking shield prow & quad thrusters
-    for (const tx of [-34, -18, 18, 34]) {
-      drawThrusterPlume(ctx, tx, -28, 9, 21, thrusterCol, b.age, thrusterBoost);
-    }
-    // Massive heavy armored rear citadel block
-    drawPolygon(
-      ctx,
-      [
-        [-50, -28],
-        [50, -28],
-        [60, -8],
-        [58, 18],
-        [40, 34],
-        [18, 36],
-        [0, 42],
-        [-18, 36],
-        [-40, 34],
-        [-58, 18],
-        [-60, -8],
-      ],
-      bodyGrad,
-      INK,
-      3.2,
-    );
-    // Heavy shoulder bunker plates
-    for (const side of [-1, 1]) {
-      ctx.save();
-      ctx.scale(side, 1);
-      drawPolygon(
-        ctx,
-        [
-          [22, -24],
-          [48, -22],
-          [55, -4],
-          [52, 16],
-          [34, 24],
-          [22, 14],
-        ],
-        secFill,
-        INK,
-        2,
-      );
-      // Ceramic leading bevel cut
-      drawPolygon(
-        ctx,
-        [
-          [25, -21],
-          [46, -19],
-          [51, -6],
-          [46, -4],
-          [42, -15],
-          [25, -17],
-        ],
-        paperCut,
-        null,
-        0,
-      );
-      // Industrial hazard stripes on forward shield bumper
-      drawHazardStripes(ctx, 22, 22, 20, 5.5, light);
-      drawVentSlats(ctx, 37, -10, 12, 4, 4.5);
-      drawRivets(ctx, [
-        [27, -14],
-        [48, 8],
-        [36, 18],
-      ]);
-      ctx.restore();
-    }
-    // Interlocking central armored shield-prow & siege breech
-    drawPolygon(
-      ctx,
-      [
-        [-22, -22],
-        [22, -22],
-        [26, 20],
-        [12, 34],
-        [-12, 34],
-        [-26, 20],
-      ],
-      trimFill,
-      INK,
-      2.6,
-    );
-    drawBridgeVisor(ctx, 0, -13, 24, 9, '#9bf3f7');
-    drawReactorCore(ctx, 0, 11, 11.5, light, charging, b.age, b.exposedFor > 0, b.isFinalPhase, 'slit');
+    // Armored ram: stepped pauldrons flanking the reinforced shield prow.
+    pair(() => {
+      drive(13, -40, 14, 37);
+      drive(42, -26, 11, 25);
+      panel('M1 -25L32 -19L54 -15L66 -3L61 20L30 37L4 28Z', secFill);
+      panel('M12 -3L28 -27H51L64 -9L60 10L36 3L19 16Z');
+      inset('M26 -20L31 -24H49L54 -17L48 -20Z M48 -12L59 -8L60 -2L50 -5Z', paperCut);
+      drawVentSlats(ctx, 39, -17, 12, 4, 3.6);
+      panel('M5 -37H20L31 -23L36 5L17 32L4 15Z', armor);
+      inset('M20 -31L27 -21L31 4L24 -1Z', enamel);
+      drawHazardStripes(ctx, 22, 9, 12, 4, light);
+      panel('M2 11L23 17L21 36L0 50Z');
+      inset('M4 31L17 24L16 32L4 41Z', paperCut);
+    });
+    panel('M-12 -34H12L21 -10L16 17L0 30L-16 17L-21 -10Z', secFill);
+    inset('M-10 -31H10L14 -23H-14Z', enamel);
+    drawBridgeVisor(ctx, 0, -14, 29, 10, '#9bf3f7');
+    drawReactorCore(ctx, 0, 7, 11.5, light, charging, b.age, b.exposedFor > 0, b.isFinalPhase, 'slit');
   } else if (b.chassis === 'valkyrie') {
-    // NEW #12 — TEMPEST INTERCEPTOR: Colossal twin-tail ace gunship with forward canards & oversized afterburners
-    drawThrusterPlume(ctx, -20, -36, 11, 28, '#9bf3f7', b.age, thrusterBoost * 1.15);
-    drawThrusterPlume(ctx, 20, -36, 11, 28, '#9bf3f7', b.age, thrusterBoost * 1.15);
-    drawThrusterPlume(ctx, 0, -40, 8, 22, thrusterCol, b.age, thrusterBoost);
-
-    // Swept forward-canard ace wings + angled tail fins
-    for (const side of [-1, 1]) {
-      ctx.save();
-      ctx.scale(side, 1);
-      // Aft angled stabilizer fin
-      drawPolygon(
-        ctx,
-        [
-          [12, -32],
-          [34, -38],
-          [40, -18],
-          [18, -14],
-        ],
-        secFill,
-        INK,
-        2.4,
-      );
-      // Main variable-sweep razor wing
-      drawPolygon(
-        ctx,
-        [
-          [10, -16],
-          [56, -4],
-          [62, 14],
-          [48, 28],
-          [26, 14],
-          [12, 22],
-        ],
-        bodyGrad,
-        INK,
-        2.8,
-      );
-      // Ceramic leading-edge slash (Kestrel/Falcon aesthetic!)
-      drawPolygon(
-        ctx,
-        [
-          [15, -12],
-          [53, -1],
-          [56, 7],
-          [46, 4],
-          [15, -6],
-        ],
-        paperCut,
-        null,
-        0,
-      );
-      // Glowing wing plasma intake strip
-      ctx.fillStyle = b.isFinalPhase ? '#ff7b52' : light;
-      ctx.fillRect(22, 4, 20, 3);
-      // Oversized afterburner nacelle pod
-      drawPolygon(
-        ctx,
-        [
-          [14, -36],
-          [26, -36],
-          [28, -8],
-          [14, -8],
-        ],
-        trimFill,
-        INK,
-        2.2,
-      );
-      ctx.restore();
-    }
+    // A forked tail joins the center spine above the swept canards.
+    drive(0, -36, 9, 21);
+    pair(() => {
+      drive(21, -39, 13, 33);
+      panel('M0 -33L19 -27L43 -40L38 -21L17 -10L0 -6Z', secFill);
+      inset('M27 -27L40 -36L35 -26L27 -22Z', enamel);
+      panel('M11 -17L47 -9L64 -17L58 10L49 25L26 20L14 27Z');
+      inset('M13 -14L46 -6L60 -13L54 -4L39 -1L17 -7Z', paperCut);
+      inset('M26 -1L50 4L27 10Z');
+      inset('M29 1L43 4L30 6Z', light);
+      panel('M14 -37H27L32 -16L27 12L16 21L8 -3Z', armor);
+      inset('M17 -33H24L28 -12L21 -4L21 -22Z', enamel);
+      drawVentSlats(ctx, 21, -30, 10, 3, 3.5);
+      inset('M18 -18L23 -13L21 5L17 9Z', light);
+    });
 
     // Sleek central needle-prow ace fuselage
     drawPolygon(
