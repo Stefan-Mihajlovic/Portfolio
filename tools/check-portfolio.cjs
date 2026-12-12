@@ -39,7 +39,6 @@ const origin = process.env.PORTFOLIO_URL || "http://127.0.0.1:4173";
   });
   const routes = [
     "/",
-    "/projects/",
     "/about/",
     "/skills/",
     "/contact/",
@@ -51,13 +50,12 @@ const origin = process.env.PORTFOLIO_URL || "http://127.0.0.1:4173";
     "/case-studies/tab-volume-manager/",
     "/404.html",
   ];
-  // The project and subtitle entrances can be only one frame apart. Record
+  // The title and subtitle entrances can be only one frame apart. Record
   // the class changes in the browser instead of sampling after a locator poll.
   await page.addInitScript(() => {
     if (location.pathname !== '/') return;
     document.addEventListener('DOMContentLoaded', () => {
       const events = [
-        ['project', '.work-card', 'revealed'],
         ['subtitle', '.hero-details > p', 'revealed'],
         ['title', 'h1', 'name-ready'],
       ];
@@ -77,9 +75,9 @@ const origin = process.env.PORTFOLIO_URL || "http://127.0.0.1:4173";
     });
   });
   await page.goto(origin, { waitUntil: 'domcontentloaded' });
-  await page.waitForFunction(() => Object.keys(window.entranceTimes || {}).length === 3);
-  const { project, subtitle, title } = await page.evaluate(() => window.entranceTimes);
-  assert.ok(project < subtitle, 'Subtitle gives name a head start');
+  assert.equal(await page.locator('.arrival-ring').count(), 0);
+  await page.waitForFunction(() => Object.keys(window.entranceTimes || {}).length === 2);
+  const { subtitle, title } = await page.evaluate(() => window.entranceTimes);
   assert.ok(subtitle < title, 'Subtitle starts before name animation ends');
   for (const route of routes) {
     await page.goto(origin + route, { waitUntil: "networkidle" });
@@ -116,17 +114,85 @@ const origin = process.env.PORTFOLIO_URL || "http://127.0.0.1:4173";
     await page.setViewportSize({ width: 1440, height: 1000 });
   }
   await page.goto(origin);
-  assert.equal(await page.locator(".work-card").count(), 3);
-  await page.locator('.site-header nav a[href="/projects/"]').click();
-  await page.waitForURL("**/projects/");
-  await page.waitForTimeout(1000);
+  assert.equal(await page.locator(".work-card").count(), 13);
+  await page.locator('.site-header nav a[href="/#projects"]').click();
+  await page.waitForURL("**/#projects");
+  // Let the 1.08s navigation scroll finish before sampling the reverse trip.
+  await page.waitForTimeout(1400);
   assert.deepEqual(await page.evaluate(() => window.transitionOverflow), [], 'Desktop transitions do not create horizontal scrolling');
-  assert.equal(await page.locator(".work-card").count(), 12);
+  assert.equal(await page.locator(".work-card").count(), 13);
+  const creativeRoom = page.locator(".work-card").filter({ has: page.getByRole('link', { name: 'CreativeRoom', exact: true }) });
+  assert.equal(await creativeRoom.count(), 1);
+  assert.equal(await creativeRoom.locator('a[href="https://creativeroom.optiflowz.com/"]').count(), 3);
+  assert.equal(await creativeRoom.locator('a[href="https://github.com/OptiFlowz/CreativeRoom"]').count(), 1);
+  const step = await page.locator('.flight-stage').evaluate(stage => stage.parentElement.offsetHeight - stage.offsetHeight);
+  const scrollProjects = async y => {
+    await page.evaluate(top => window.scrollTo({ top, behavior: 'instant' }), y);
+    await page.waitForTimeout(460);
+    return page.locator('.work-card').evaluateAll(cards => cards.map(card => {
+      const rect = card.querySelector('.project-visual').getBoundingClientRect();
+      return { x: rect.x, y: rect.y, width: rect.width, bottom: card.getBoundingClientRect().bottom };
+    }));
+  };
+  const orbit = await page.locator('.flight-orbit').evaluate(svg => {
+    const path = svg.querySelector('path');
+    const length = path.getTotalLength();
+    const start = path.getPointAtLength(0), end = path.getPointAtLength(length);
+    const top = path.getPointAtLength(length / 2);
+    const line = top.matrixTransform(path.getScreenCTM());
+    const tip = document.querySelector('.flight-spark').getBoundingClientRect().top;
+    return {
+      labels: [...svg.querySelectorAll('textPath')].map(node => node.textContent),
+      closed: Math.hypot(start.x - end.x, start.y - end.y) < .1,
+      flat: [-70, 70].every(dx => Math.abs(path.getPointAtLength(length / 2 + dx).y - top.y) < .1),
+      gap: tip - line.y,
+    };
+  });
+  assert.deepEqual(orbit.labels, Array(2).fill('Scroll to explore my work'));
+  assert.ok(orbit.closed && orbit.flat && orbit.gap > 0 && orbit.gap < 16, 'Scroll text crosses just above the tail');
+  const [spark] = await scrollProjects(step * .05);
+  const launch = await page.evaluate(() => {
+    const frame = document.querySelector('.flight-stage .project-visual');
+    const star = document.querySelector('.flight-spark').getBoundingClientRect();
+    const rect = frame.getBoundingClientRect();
+    return {
+      offset: Math.abs(rect.y + rect.height / 2 - star.y - star.height / 2),
+      clipped: getComputedStyle(frame).clipPath.startsWith('path('),
+    };
+  });
+  assert.ok(launch.clipped && launch.offset < 8 && spark.width < 24, 'First cover opens from the scroll star');
+  const partial = Math.round(step * .58);
+  const [halfOpen] = await scrollProjects(partial);
+  await page.waitForTimeout(420);
+  assert.ok(Math.abs(await page.evaluate(() => scrollY) - partial) < 2, 'Release does not trigger a second scroll');
+  const widths = await page.evaluate(async end => {
+    const frame = document.querySelector('.flight-stage .project-visual');
+    window.scrollTo({ top: end, behavior: 'instant' });
+    const samples = [];
+    for (let i = 0; i < 5; i++) {
+      await new Promise(requestAnimationFrame);
+      samples.push(frame.getBoundingClientRect().width);
+    }
+    return samples;
+  }, step + 4);
+  const start = await scrollProjects(step);
+  assert.ok(widths.some(w => w > halfOpen.width + 2 && w < start[0].width - 2),
+    'Fast scroll across the sticky boundary still renders intermediate widths');
+  const middle = await scrollProjects(step + 360);
+  assert.equal(await page.locator('.work-card:not([inert])').count(), 13);
+  for (const [i, card] of middle.entries()) {
+    assert.equal(card.x, start[i].x, 'No sideways drift');
+    assert.equal(card.width, start[i].width, 'Covers keep their size');
+    assert.ok(Math.abs(card.y - start[i].y + 360) < 1, 'Every cover moves vertically with the page');
+    if (i) assert.ok(card.y > middle[i - 1].bottom, 'Project captions clear the next cover');
+  }
+  assert.deepEqual(await scrollProjects(step), start, 'Reversing restores the first cover');
+  await scrollProjects(step + start[3].y - 110);
   // Keep the persistent sky through page changes.
   await page
     .locator(".starfield")
     .evaluate((el) => (el.dataset.testPersistent = "true"));
-  await page.evaluate(() => window.scrollTo({ top: 600, behavior: "instant" }));
+
   await page.waitForTimeout(300);
   const scrollBefore = await page.evaluate(() => scrollY);
   await page.locator('.site-header nav a[href="/about/"]').click();
@@ -142,6 +208,9 @@ const origin = process.env.PORTFOLIO_URL || "http://127.0.0.1:4173";
     Math.abs((await page.evaluate(() => scrollY)) - scrollBefore) < 10,
     "Back restores scroll",
   );
+  await page.goto(origin + "/projects/");
+  await page.waitForURL("**/#projects");
+  await page.locator('.flight-stage .work-card:not([inert])').waitFor();
   await page.goto(origin + "/optiflowz/");
   await page.locator(".gallery-image").first().click();
   await page.waitForFunction(() => document.querySelector("dialog").open);
@@ -177,6 +246,8 @@ const origin = process.env.PORTFOLIO_URL || "http://127.0.0.1:4173";
     0,
     "Project backgrounds use images instead of video",
   );
+  assert.equal(await page.locator('.work-card:not([inert])').count(), 13, 'Reduced motion exposes the entire list');
+  assert.equal(await page.locator('.flight-stage').evaluate(el => getComputedStyle(el).position), 'static');
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await page.setViewportSize({ width: 390, height: 844 });
   assert.equal(await page.locator('#primary-nav').evaluate(el => getComputedStyle(el).visibility), 'hidden', 'Resize keeps closed menu hidden');
@@ -200,8 +271,8 @@ const origin = process.env.PORTFOLIO_URL || "http://127.0.0.1:4173";
     await page.locator(".menu-toggle").getAttribute("aria-expanded"),
     "true",
   );
-  await page.locator('.site-header nav a[href="/projects/"]').click();
-  await page.waitForURL("**/projects/");
+  await page.locator('.site-header nav a[href="/#projects"]').click();
+  await page.waitForURL("**/#projects");
   await page.waitForTimeout(1100);
   assert.deepEqual(await page.evaluate(() => window.transitionOverflow), [], 'Mobile transitions do not create horizontal scrolling');
   assert.equal(
@@ -210,7 +281,7 @@ const origin = process.env.PORTFOLIO_URL || "http://127.0.0.1:4173";
   );
   assert.deepEqual(errors, []);
   console.log(
-    "PASS: 12 routes, local assets and links, 360px layouts, 3/12 projects, persistent sky, history restoration, gallery, mobile menu, reduced motion, and mocked form success/failure.",
+    "PASS: 11 routes and legacy redirect, local assets and links, 360px layouts, 13 homepage projects, persistent sky, history restoration, gallery, mobile menu, reduced motion, and mocked form success/failure.",
   );
   await browser.close();
 })().catch((error) => {

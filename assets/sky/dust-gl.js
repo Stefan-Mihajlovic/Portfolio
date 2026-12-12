@@ -1,3 +1,4 @@
+import { base, star, dustPalette } from './dust-palette.js';
 import { createDustNoise, tileSize } from './dust-noise.js';
 
 const vertex = `#version 300 es
@@ -14,6 +15,7 @@ uniform highp sampler2D noiseTile;
 uniform sampler2D outgoing;
 uniform vec2 size, focus, region, lightPosition;
 uniform float phase, camera, progress, fieldScale;
+uniform vec3 cloudTint, primaryTint, secondaryTint, plasmaTint, rimTint;
 uniform bool blendOutgoing;
 out vec4 color;
 
@@ -40,10 +42,10 @@ void main() {
   float mass = max(0.0, .24+gas*.92+wisps*.25);
   float dust = clamp(.74+eddy*1.8-grit*.16, .08, 1.0);
   float filament = 1.0 / (1.0+520.0*sq(gas+.33*wisps+.09*grit-.13));
-  vec2 bluePos = (farP - lightAt*vec2(.9,1) + vec2(swirl*.13,eddy*.09))*vec2(4.8,6.9);
-  vec2 amberPos = (farP + lightAt*vec2(1,1.25) + vec2(eddy*.18,swirl*.16))*vec2(3.4,4.8);
-  float blue = 1.0/sq(1.0+dot(bluePos,bluePos));
-  float amber = 1.0/sq(1.0+dot(amberPos,amberPos));
+  vec2 keyPos = (farP - lightAt*vec2(.9,1) + vec2(swirl*.13,eddy*.09))*vec2(4.8,6.9);
+  vec2 fillPos = (farP + lightAt*vec2(1,1.25) + vec2(eddy*.18,swirl*.16))*vec2(3.4,4.8);
+  float key = 1.0/sq(1.0+dot(keyPos,keyPos));
+  float fill = 1.0/sq(1.0+dot(fillPos,fillPos));
   float glow = dust*(mass*mass+.30*filament*max(0.0,.65+wisps));
 
   vec2 corePos = midP-lightAt;
@@ -57,10 +59,10 @@ void main() {
   float shape = noiseAt((nearP+region*1.4)*vec2(123,147)+vec2(78.0-phase*1.4,29.0+phase*.7));
   float edge = noiseAt(nearP*vec2(324,365)+vec2(shape*35.0,21.0-phase));
   float veil = clamp((shape+.34*edge-.04)*2.6,0.0,1.0);
-  float rim = veil*(1.0-veil)*(.15+blue+.5*amber);
-  vec3 radiance = glow*(vec3(32,37,50)+blue*vec3(45,119,148)+amber*vec3(160,81,46))
-                + plasma*vec3(68,146,171)+core*vec3(212,227,223);
-  vec3 rgb = clamp((vec3(6,8,14)+(1.0-veil*.78)*radiance+rim*vec3(38,23,24))/255.0,0.0,1.0);
+  float rim = veil*(1.0-veil)*(.15+key+.5*fill);
+  vec3 radiance = glow*(cloudTint+key*primaryTint+fill*secondaryTint)
+                + plasma*plasmaTint+core*vec3(${star});
+  vec3 rgb = clamp((vec3(${base})+(1.0-veil*.78)*radiance+rim*rimTint)/255.0,0.0,1.0);
   if (blendOutgoing) {
     vec2 origin = vec2(focus.x,1.0-focus.y);
     vec2 uv = origin+(gl_FragCoord.xy/size-origin)*(1.0-.89*progress);
@@ -86,7 +88,10 @@ export function createGpuDust(canvas) {
   if (!gl.getProgramParameter(program, gl.LINK_STATUS)) return null;
   gl.useProgram(program);
   gl.disable(gl.DITHER);
+  const tints = ['cloud','primary','secondary','plasma','rim'];
   const uniforms = {};
+  for (const name of tints) uniforms[name] = gl.getUniformLocation(program, name + 'Tint');
+  let lastPalette;
   for (const name of ['noiseTile','outgoing','size','focus','region','lightPosition','phase','camera','progress','fieldScale','blendOutgoing']) {
     uniforms[name] = gl.getUniformLocation(program, name);
   }
@@ -134,6 +139,11 @@ export function createGpuDust(canvas) {
     gl.bindTexture(gl.TEXTURE_2D, snapshot.tex);
     gl.bindFramebuffer(gl.FRAMEBUFFER, target.buffer);
     gl.viewport(0,0,w,h);
+    const palette = dustPalette(region.theme);
+    if (lastPalette !== palette) {
+      for (const name of tints) gl.uniform3fv(uniforms[name], palette[name]);
+      lastPalette = palette;
+    }
     gl.uniform2f(uniforms.size,w,h);
     gl.uniform2f(uniforms.focus,focusX,focusY);
     gl.uniform2f(uniforms.region,region.x,region.y);

@@ -7,7 +7,7 @@ import path from 'node:path';
 
 const origin = process.env.AUDIT_URL || 'http://127.0.0.1:4174';
 const label = (process.env.AUDIT_LABEL || 'latest').replace(/[^a-z0-9_-]/gi, '-');
-const routes = (process.env.AUDIT_ROUTES || '/,/projects/,/about/,/skills/,/contact/,/crimson-music/,/optiflowz/,/eaes-video-corner/,/case-studies/stefans-spinners/,/case-studies/palette-pilot/,/case-studies/tab-volume-manager/').split(',');
+const routes = (process.env.AUDIT_ROUTES || '/,/about/,/skills/,/contact/,/crimson-music/,/optiflowz/,/eaes-video-corner/,/case-studies/stefans-spinners/,/case-studies/palette-pilot/,/case-studies/tab-volume-manager/').split(',');
 const modes = (process.env.AUDIT_MODES || 'mobile,desktop').split(',');
 const directory = path.resolve('audit-results', label);
 await mkdir(directory, { recursive: true });

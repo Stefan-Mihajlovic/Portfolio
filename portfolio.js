@@ -1,3 +1,4 @@
+import { initProjectFlight, prepareProjectFlight, projectCameraAt } from './assets/sky/project-flight.js';
 import { createScrollStars } from "/assets/sky/scroll-stars.js?v=20261023-1";
 
 import { scheduleShipVisit } from './assets/sky/visitor.js';
@@ -43,7 +44,7 @@ let lenis,
   disposeReveals = () => {},
   disposeScrollCopy = () => {},
   disposeSkills = () => {},
-  disposeProjectParallax = () => {},
+  disposeProjectFlight = () => {},
   refreshScrollCopy = () => {},
   revealObserver,
   ambientObserver,
@@ -56,7 +57,6 @@ history.scrollRestoration = "manual";
 const positions = new Map();
 const routes = new Set([
   "/",
-  "/projects/",
   "/about/",
   "/skills/",
   "/contact/",
@@ -73,7 +73,7 @@ const motionEnabled = () => !reduced.matches;
 
 const identity = header.querySelector('.identity');
 const monogram = identity.querySelector('.monogram');
-let logoTimer, skipInitialLogo = false;
+let logoTimer;
 function playLogo() {
   clearTimeout(logoTimer);
   monogram.classList.remove('logo-playing');
@@ -84,7 +84,6 @@ function playLogo() {
   logoTimer = setTimeout(() => monogram.classList.remove('logo-playing'), 2100);
 }
 identity.addEventListener('click', playLogo);
-document.fonts.ready.then(() => { if (!skipInitialLogo) playLogo(); });
 
 function updateBackToTop() {
   const visible = scrollY > 180;
@@ -94,8 +93,8 @@ function updateBackToTop() {
 }
 backToTop.addEventListener('click', () => {
   document.querySelector('main').focus({ preventScroll: true });
-  if (lenis) lenis.scrollTo(0, { duration: 1.1 });
-  else window.scrollTo({ top: 0, behavior: motionEnabled() ? 'smooth' : 'instant' });
+  if (location.hash === '#projects') history.replaceState(history.state, '', '/');
+  scrollToY(0, scrollY > 3 * innerHeight);
 });
 
 // One arrow → star → arrow cycle per hover, with no movement of the hit area.
@@ -214,6 +213,19 @@ function updateMotion() {
       duration: 1.15,
       smoothWheel: true,
       syncTouch: false,
+    });
+    // Keep small trackpad movements precise. Spread larger wheel impulses
+    // across the approach without changing the requested scroll distance.
+    const normal = lenis.options.easing;
+    lenis.on('virtual-scroll', ({ deltaY }) => {
+      const remaining = lenis.targetScroll + deltaY - lenis.animatedScroll;
+      const nearIntro = document.querySelector('main.flight-on') &&
+        Math.min(lenis.animatedScroll, lenis.targetScroll + deltaY) < innerHeight;
+      const weight = nearIntro ? Math.max(0, Math.min(1, (Math.abs(remaining) / innerHeight - .14) / .85)) : 0;
+      lenis.options.easing = weight === 0 ? normal : t => {
+        const coast = t * (1 + t * (1 - t));
+        return normal(t) * (1 - weight) + coast * weight;
+      };
     });
   }
   document.dispatchEvent(new Event("portfolio-motion-change"));
@@ -352,7 +364,7 @@ function initName() {
   function syncAmbient() {
     if (arrival.length && !motionEnabled()) {
       arrival.splice(0).forEach(animation => animation.cancel());
-      arrivalSession?.cancel();
+      arrivalSession?.cleanup();
       finishEntrance();
     }
     ambientStarted = 0;
@@ -404,7 +416,7 @@ function initName() {
   return () => {
     disposed = true;
     arrival.forEach(animation => animation.cancel());
-    arrivalSession?.cancel();
+    arrivalSession?.cleanup();
     clearTimeout(ambientTimer);
     visibilityObserver.disconnect();
     document.removeEventListener('visibilitychange', syncAmbient);
@@ -542,94 +554,61 @@ function initScrollCopy() {
   };
 }
 
-function initProjectParallax() {
-  const images = [...document.querySelectorAll('.project-background')];
-  if (!images.length || !('IntersectionObserver' in window)) return () => {};
-  const desktop = matchMedia('(min-width: 801px) and (hover: hover) and (pointer: fine)');
-  const visible = new Set();
-  let frame = 0, enabled = false;
-  const render = () => {
-    frame = 0;
-    // Read all card bounds before writing transforms. Overscan keeps edges covered.
-    const positions = [...visible].map(image => {
-      const rect = image.parentElement.getBoundingClientRect();
-      const progress = Math.max(-1, Math.min(1, (innerHeight / 2 - rect.top - rect.height / 2) / 400));
-      return [image.parentElement, progress];
-    });
-    positions.forEach(([card, progress]) => card.style.setProperty('--project-parallax', progress.toFixed(4)));
-  };
-  const schedule = () => {
-    if (enabled && !document.hidden && !frame && visible.size) frame = requestAnimationFrame(render);
-  };
-  const observer = new IntersectionObserver(entries => {
-    entries.forEach(({ target, isIntersecting }) => {
-      if (isIntersecting) visible.add(target);
-      else visible.delete(target);
-    });
-    schedule();
-  });
-  const sync = () => {
-    enabled = desktop.matches && motionEnabled();
-    cancelAnimationFrame(frame);
-    frame = 0;
-    observer.disconnect();
-    visible.clear();
-    window.removeEventListener('scroll', schedule);
-    images.forEach(image => {
-      image.parentElement.classList.toggle('project-parallax', enabled);
-      image.parentElement.style.removeProperty('--project-parallax');
-      if (enabled) observer.observe(image);
-    });
-    if (enabled) window.addEventListener('scroll', schedule, { passive: true });
-  };
-  desktop.addEventListener('change', sync);
-  document.addEventListener('portfolio-motion-change', sync);
-  document.addEventListener('visibilitychange', schedule);
-  window.addEventListener('resize', schedule);
-  sync();
-  return () => {
-    cancelAnimationFrame(frame);
-    observer.disconnect();
-    window.removeEventListener('scroll', schedule);
-    window.removeEventListener('resize', schedule);
-    desktop.removeEventListener('change', sync);
-    document.removeEventListener('portfolio-motion-change', sync);
-    document.removeEventListener('visibilitychange', schedule);
-    images.forEach(image => {
-      image.parentElement.classList.remove('project-parallax');
-      image.parentElement.style.removeProperty('--project-parallax');
-    });
-  };
+function scrollToY(top, immediate = false) {
+  if (lenis) lenis.scrollTo(top, { immediate, duration: 1.08, easing: t => t * t * (3 - 2 * t) });
+  else window.scrollTo({ top, behavior: immediate || !motionEnabled() ? 'instant' : 'smooth' });
 }
 
-function initCaseMotion() {
-  const main = document.querySelector('main');
+function markHomeSection() {
+  const target = document.getElementById('projects');
+  if (!target) return;
+  const viewing = target.getBoundingClientRect().top < innerHeight * .56;
+  const home = header.querySelector('.nav-home');
+  const projects = header.querySelector('a[href="/#projects"]');
+  if (viewing === projects.hasAttribute('aria-current')) return;
+  (viewing ? home : projects).removeAttribute('aria-current');
+  (viewing ? projects : home).setAttribute('aria-current', viewing ? 'location' : 'page');
+}
+
+function prepareTypedText(element, spread, offset = 0) {
+  const text = element.textContent.trim().replace(/\s+/g, ' ');
+  const accessible = document.createElement('span');
+  accessible.className = 'sr-only';
+  accessible.textContent = text;
+  const visual = document.createElement('span');
+  visual.setAttribute('aria-hidden', 'true');
+  let index = 0;
+  text.split(/(\s+)/).forEach(token => {
+    if (/^\s+$/.test(token)) { visual.append(token); index += token.length; return; }
+    const word = document.createElement('span');
+    word.className = 'type-word';
+    Array.from(token).forEach(character => {
+      const letter = document.createElement('span');
+      letter.className = 'type-char';
+      letter.style.setProperty('--letter-delay', `${Math.round(offset + index++ / Math.max(1, text.length - 1) * spread)}ms`);
+      letter.textContent = character;
+      word.append(letter);
+    });
+    visual.append(word);
+  });
+  element.replaceChildren(accessible, visual);
+}
+
+function initPageMotion(main) {
+  const about = main.querySelector('.about-intro > p');
+  if (about && !about.classList.contains('about-typewriter')) {
+    about.classList.add('about-typewriter');
+    let offset = 0;
+    for (const line of about.children) {
+      const spread = line.textContent.length * 7;
+      prepareTypedText(line, spread, offset);
+      offset += spread + 55;
+    }
+  }
   if (!main.classList.contains('case-page')) return;
-  main.classList.add('case-page');
   main.querySelectorAll('.page-intro > p, .story-row h2, .case-meta h2, .case-trailer h2').forEach(element => {
     if (element.classList.contains('case-type')) return;
-    const text = element.textContent.trim().replace(/\s+/g, ' ');
-    const accessible = document.createElement('span');
-    accessible.className = 'sr-only';
-    accessible.textContent = text;
-    const visual = document.createElement('span');
-    visual.setAttribute('aria-hidden', 'true');
-    let index = 0;
-    const spread = element.matches('.page-intro > p') ? 550 : 320;
-    text.split(/(\s+)/).forEach(token => {
-      if (/^\s+$/.test(token)) { visual.append(token); index += token.length; return; }
-      const word = document.createElement('span');
-      word.className = 'type-word';
-      Array.from(token).forEach(character => {
-        const letter = document.createElement('span');
-        letter.className = 'type-char';
-        letter.style.setProperty('--letter-delay', `${Math.round(index++ / Math.max(1, text.length - 1) * spread)}ms`);
-        letter.textContent = character;
-        word.append(letter);
-      });
-      visual.append(word);
-    });
-    element.replaceChildren(accessible, visual);
+    prepareTypedText(element, element.matches('.page-intro > p') ? 550 : 320);
     element.classList.add('case-type');
   });
   // Each image enters when it is in view, including galleries stacked on mobile.
@@ -724,12 +703,11 @@ try {
 } catch { /* Storage is optional. */ }
 
 function shouldFlyHome(main, top, hash) {
-  return !homeFlightSeen && main.dataset.page === 'home' && motionEnabled() && top < 120 && !hash;
+  return !navigating && !homeFlightSeen && main.dataset.page === 'home' && motionEnabled() && top < 120 && !hash;
 }
 
 function flyHomeLetters(main) {
   homeFlightSeen = true;
-  skipInitialLogo = true;
   try { sessionStorage.setItem(homeFlightKey, '1'); } catch { /* Use the in-memory flag. */ }
   main.classList.add('home-arrival', 'home-arriving');
 
@@ -749,14 +727,12 @@ function flyHomeLetters(main) {
   stage.innerHTML =
     '<div class="arrival-vignette"></div>' +
     '<div class="arrival-bloom"></div>' +
-    '<div class="arrival-ring arrival-ring--outer"></div>' +
-    '<div class="arrival-ring"></div>' +
     '<div class="arrival-flare"></div>' +
     '<div class="arrival-star"><svg viewBox="0 0 32 32" aria-hidden="true" focusable="false"><path d="M16 0C18 11 21 14 32 16C21 18 18 21 16 32C14 21 11 18 0 16C11 14 14 11 16 0Z" fill="currentColor"/></svg></div>' +
     '<div class="arrival-rule"></div>';
 
   const focusPct = `${(focusY / Math.max(1, height)) * 100}%`;
-  for (const selector of ['.arrival-bloom', '.arrival-flare', '.arrival-ring', '.arrival-star']) {
+  for (const selector of ['.arrival-bloom', '.arrival-flare', '.arrival-star']) {
     stage.querySelectorAll(selector).forEach(node => { node.style.top = focusPct; });
   }
   const rule = stage.querySelector('.arrival-rule');
@@ -764,7 +740,7 @@ function flyHomeLetters(main) {
   document.body.append(stage);
 
   // Beat 1 (0..780ms): Solo central star spins smoothly, then collapses into light.
-  // Beat 2 (~520ms+): Warp jump, flare, rings, wordmark, subtitle, and nav all arrive out of that release.
+  // Beat 2 (~520ms+): Warp jump, flare, wordmark and subtitle all arrive out of that release.
   // Register sky travel at t=0 with a built-in delay so the camera focus & nebula start aligned (zero jump at 420ms).
   const LEAD = 520;
   sky.travel(location.pathname, scrollY, HOME_FLIGHT_MS - 420, { centered: true, boost: 1.7, delay: 420 });
@@ -805,16 +781,6 @@ function flyHomeLetters(main) {
       { transform: 'scaleX(1.18) scaleY(0.65)', opacity: 0.48, offset: 0.46 },
       { transform: 'scaleX(1.34) scaleY(0.25)', opacity: 0, offset: 1 },
     ], { duration: 1400, delay: LEAD + 40, easing: easeExpo, fill: 'both' }),
-    stage.querySelector('.arrival-ring:not(.arrival-ring--outer)').animate([
-      { transform: 'scale(0.14)', opacity: 0, offset: 0 },
-      { transform: 'scale(0.66)', opacity: 0.62, offset: 0.22 },
-      { transform: 'scale(1.24)', opacity: 0, offset: 1 },
-    ], { duration: 1620, delay: LEAD + 20, easing: easeExpo, fill: 'both' }),
-    stage.querySelector('.arrival-ring--outer').animate([
-      { transform: 'scale(0.2) rotate(-14deg)', opacity: 0, offset: 0 },
-      { transform: 'scale(0.76) rotate(-2deg)', opacity: 0.4, offset: 0.28 },
-      { transform: 'scale(1.18) rotate(12deg)', opacity: 0, offset: 1 },
-    ], { duration: 1900, delay: LEAD + 110, easing: easeExpo, fill: 'both' }),
     rule.animate([
       { transform: 'scaleX(0)', opacity: 0, offset: 0 },
       { transform: 'scaleX(1)', opacity: 0.78, offset: 0.34 },
@@ -895,32 +861,6 @@ function flyHomeLetters(main) {
     ], { duration: 720, delay: LEAD + 640 + i * 22, easing: easeExpo, fill: 'backwards' }));
   });
 
-  // 5. Choreographed header entrance & closing SM monogram flourish.
-  const navLinks = [...header.querySelectorAll('nav > a')].filter(
-    el => el.getClientRects().length && getComputedStyle(el).visibility !== 'hidden',
-  );
-  animations.push(identity.animate([
-    { transform: 'translateY(-10px)', opacity: 0 },
-    { transform: 'translateY(0px)', opacity: 1 },
-  ], { duration: 700, delay: LEAD + 400, easing: easeOut, fill: 'backwards' }));
-  navLinks.forEach((link, i) => {
-    animations.push(link.animate([
-      { transform: 'translateY(-10px)', opacity: 0 },
-      { transform: 'translateY(0px)', opacity: 1 },
-    ], { duration: 740, delay: LEAD + 480 + i * 52, easing: easeOut, fill: 'backwards' }));
-  });
-  if (menu && getComputedStyle(menu).display !== 'none') {
-    animations.push(menu.animate([
-      { transform: 'translateY(-10px)', opacity: 0 },
-      { transform: 'translateY(0px)', opacity: 1 },
-    ], { duration: 700, delay: LEAD + 500, easing: easeOut, fill: 'backwards' }));
-  }
-
-  const arrivalLogoTimer = setTimeout(() => {
-    skipInitialLogo = false;
-    document.fonts.ready.then(playLogo);
-  }, LEAD + 1300);
-
   // Ensure the final entry in `animations` finishes at the end of the entire sequence.
   const sentinel = stage.animate([{ opacity: 1 }, { opacity: 1 }], { duration: HOME_FLIGHT_MS });
   animations.push(sentinel);
@@ -932,21 +872,14 @@ function flyHomeLetters(main) {
     main.classList.remove('home-arriving');
     stage.remove();
   };
-  const cancel = () => {
-    clearTimeout(arrivalLogoTimer);
-    skipInitialLogo = false;
-    cleanup();
-  };
-
-  return { animations, cleanup, cancel };
+  return { animations, cleanup };
 }
 
 function initPage() {
   const main = document.querySelector('main');
-  const theme = main.dataset.spaceTheme;
-  if (theme) document.body.dataset.spaceTheme = theme;
-  else delete document.body.dataset.spaceTheme;
   const casePage = document.querySelector('main.case-page');
+  if (main.dataset.spaceTheme) document.body.dataset.spaceTheme = main.dataset.spaceTheme;
+  else delete document.body.dataset.spaceTheme;
   planetResizeObserver?.disconnect();
   planets.hidden = !casePage;
   if (casePage) {
@@ -958,9 +891,9 @@ function initPage() {
   }
   disposeSkills();
   disposeSkills = initSkills();
-  disposeProjectParallax();
-  disposeProjectParallax = initProjectParallax();
-  initCaseMotion();
+  disposeProjectFlight();
+  disposeProjectFlight = initProjectFlight(main, sky);
+  initPageMotion(main);
   disposeScrollCopy();
   disposeScrollCopy = initScrollCopy();
   updateBackToTop();
@@ -975,6 +908,11 @@ function initPage() {
     document.documentElement.dataset.motionReady = 'true';
     const title = main.querySelector('h1');
     const intro = title?.closest('.home-intro, .page-intro, .contact-details');
+    // Fade the list as a unit only when landing in Projects. Normal scrolling
+    // keeps the first cover's opacity entirely under the star animation.
+    const projects = main.querySelector('.work-section');
+    const landingInProjects = projects && (scrollY > 120 || (!navigating && location.hash === '#projects'));
+    if (landingInProjects) projects.classList.add('reveal');
     const supporting = intro ? [...intro.children].filter(el => el !== title).flatMap(el =>
       el.classList.contains('hero-details') ? [...el.children] : [el]) : [];
     supporting.forEach(el => el.classList.add('reveal', 'intro-step'));
@@ -982,10 +920,10 @@ function initPage() {
     intro?.classList.add('revealed');
     main.classList.add('sequence-ready');
     const started = performance.now();
-    // Content starts alongside the title, independent of its animation length.
-    const introStart = 160;
+    const introStart = intro?.classList.contains('about-intro') ? 440 : 160;
     const supportingStart = intro?.classList.contains('home-intro') ? 320 : introStart;
-    const atTop = scrollY < 120;
+    // An anchored Projects visit is an entrance too, even though it starts below the hero.
+    const atTop = scrollY < 120 || landingInProjects;
     const contentStart = atTop ? started + introStart + (supporting.length ? (supporting.length - 1) * 80 + 120 : 100) : started;
     const pending = new Map();
     let nextSlot = contentStart;
@@ -1038,9 +976,10 @@ function initPage() {
   }
   document.querySelectorAll(".site-header nav a").forEach((link) => {
     link.removeAttribute("aria-current");
-    if (normalize(link.pathname) === normalize(location.pathname))
+    if (!link.hash && normalize(link.pathname) === normalize(location.pathname))
       link.setAttribute("aria-current", "page");
   });
+  markHomeSection();
   document
     .querySelectorAll("[data-year]")
     .forEach((el) => (el.textContent = new Date().getFullYear()));
@@ -1231,7 +1170,7 @@ async function submitContact(e) {
     });
     if (!response.ok) throw Error("Message could not be sent");
     status.textContent =
-      "Message sent. Thanks for reaching out — I’ll be in touch.";
+      "Message sent. I’ll get back to you by email.";
     form.reset();
   } catch {
     status.innerHTML =
@@ -1271,7 +1210,13 @@ async function navigate(url, { pop = false, key, point } = {}) {
     const nextMain = next.querySelector("body[data-portfolio] main");
     if (!nextMain) throw Error("External page");
     const top = pop ? positions.get(key) || 0 : 0;
-    if (!shouldFlyHome(nextMain, top, url.hash)) sky.travel(url.pathname, top);
+    const restore = pop && positions.has(key);
+    const anchor = !restore && url.hash ? next.getElementById(decodeURIComponent(url.hash.slice(1))) : null;
+    const { projectDistance, arrivalScroll } = nextMain.dataset.page === 'home'
+      ? projectCameraAt(top, anchor?.id === 'projects') : { arrivalScroll: top };
+    // Start the destination camera at its final section. Changing its focus
+    // halfway through the travel would move the clouds at the DOM swap.
+    sky.travel(url.pathname, arrivalScroll, 1350, { projectDistance, theme: nextMain.dataset.spaceTheme });
     if (animate) {
       document.body.classList.add("in-transit");
       oldMain.classList.add("is-leaving");
@@ -1294,22 +1239,15 @@ async function navigate(url, { pop = false, key, point } = {}) {
     // Prepare the new DOM invisibly; no uninitialized content can flash on screen.
     nextMain.classList.add('route-preparing');
     oldMain.replaceWith(nextMain);
-    if (lenis) { lenis.resize(); lenis.scrollTo(top, { immediate: true, force: true }); }
-    else window.scrollTo({ top, behavior: "instant" });
+    prepareProjectFlight(nextMain);
+    const landing = anchor ? anchor.getBoundingClientRect().top + scrollY - 110 : top;
+    if (lenis) { lenis.resize(); lenis.scrollTo(landing, { immediate: true, force: true }); }
+    else window.scrollTo({ top: landing, behavior: 'instant' });
     sky.resetScroll();
     initPage();
     if (animate) nextMain.classList.add("is-arriving");
     nextMain.classList.remove('route-preparing');
     nextMain.focus({ preventScroll: true });
-    if (url.hash) {
-      const target = document.getElementById(
-        decodeURIComponent(url.hash.slice(1)),
-      );
-      if (target) {
-        if (lenis) lenis.scrollTo(target, { immediate: true, offset: -110 });
-        else target.scrollIntoView();
-      }
-    }
     if (animate) {
       const arrival = routeFadeTarget(nextMain).getAnimations().find(animation => animation.animationName === 'page-arrive');
       if (arrival) await arrival.finished.catch(() => {});
@@ -1354,6 +1292,12 @@ document.addEventListener("click", (e) => {
       if (!target) return;
       e.preventDefault();
       closeMenu();
+      if (url.hash === '#projects') {
+        history.replaceState(history.state, '', url);
+        const top = target.getBoundingClientRect().top + scrollY - 110;
+        scrollToY(top, Math.abs(top - scrollY) > 3 * innerHeight);
+        return;
+      }
       if (lenis) lenis.scrollTo(target, { offset: -110 });
       else
         target.scrollIntoView({
@@ -1362,12 +1306,8 @@ document.addEventListener("click", (e) => {
     } else {
       e.preventDefault();
       closeMenu();
-      if (lenis) lenis.scrollTo(0);
-      else
-        window.scrollTo({
-          top: 0,
-          behavior: motionEnabled() ? "smooth" : "instant",
-        });
+      if (location.hash) history.replaceState(history.state, '', url);
+      scrollToY(0, scrollY > 3 * innerHeight);
     }
     return;
   }
@@ -1382,8 +1322,8 @@ window.addEventListener("popstate", (e) => {
 window.addEventListener(
   "scroll",
   () => {
-    header.classList.toggle("scrolled", scrollY > 30);
     updateBackToTop();
+    markHomeSection();
     if (!navigating) positions.set(currentKey, scrollY);
   },
   { passive: true },

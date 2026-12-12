@@ -12,7 +12,7 @@ export function connectFlightPassage(link) {
     Object.assign(curtain.style, {
       position: 'fixed',
       inset: '0',
-      background: '#101723',
+      background: '#0a0712',
       zIndex: 2147483646,
       pointerEvents: 'none',
     });

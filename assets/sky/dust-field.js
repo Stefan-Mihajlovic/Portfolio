@@ -1,3 +1,4 @@
+import { base, star, dustPalette } from './dust-palette.js';
 import { createDustNoise, tileSize } from './dust-noise.js';
 
 // A seamless turbulence field supplies the dust density, dark lanes and emission
@@ -17,6 +18,7 @@ export function createPixelRenderer() {
   }
 
   return function fillPixels(data, { w, h, phase, camera, region, progress, focusX, focusY }) {
+    const { cloud, primary, secondary, plasma: gasLight, rim: edgeLight } = dustPalette(region.theme);
     const span = Math.max(w, h);
     const fieldScale = region.scale;
     const aspectX = w / span, aspectY = h / span;
@@ -50,12 +52,12 @@ export function createPixelRenderer() {
         const fold = gas + .33 * wisps + .09 * grit;
         const filament = 1 / (1 + 520 * (fold - .13) ** 2);
         // Irregular pockets of reflected starlight amid the absorbing dust.
-        const blueX = (px - region.lightX * aspectX * .9 + swirl * .13) * 4.8;
-        const blueY = (py - region.lightY * aspectY + eddy * .09) * 6.9;
-        const blue = 1 / (1 + blueX * blueX + blueY * blueY) ** 2;
+        const keyX = (px - region.lightX * aspectX * .9 + swirl * .13) * 4.8;
+        const keyY = (py - region.lightY * aspectY + eddy * .09) * 6.9;
+        const key = 1 / (1 + keyX * keyX + keyY * keyY) ** 2;
         const ax = (px + region.lightX * aspectX + eddy * .18) * 3.4;
         const ay = (py + region.lightY * aspectY * 1.25 + swirl * .16) * 4.8;
-        const amber = 1 / (1 + ax * ax + ay * ay) ** 2;
+        const fill = 1 / (1 + ax * ax + ay * ay) ** 2;
         const glow = dust * (mass * mass + .30 * filament * Math.max(0, .65 + wisps));
         // A broken shell of ionized gas around a young star in the middle
         // distance. Moving noise folds its bright rim back into the cloud.
@@ -74,11 +76,13 @@ export function createPixelRenderer() {
         const dustEdge = sample(nx * 324 + dustShape * 35, ny * 365 + 21 - phase);
         const veil = Math.min(1, Math.max(0, (dustShape + .34 * dustEdge - .04) * 2.6));
         const transmission = 1 - veil * .78;
-        const rimLight = veil * (1 - veil) * (.15 + blue + .5 * amber);
-        const reflection = glow * blue, ember = glow * amber;
-        data[i]     = 6  + transmission * (glow * 32 + reflection * 45  + ember * 160 + plasma * 68  + core * 212) + rimLight * 38;
-        data[i + 1] = 8  + transmission * (glow * 37 + reflection * 119 + ember * 81  + plasma * 146 + core * 227) + rimLight * 23;
-        data[i + 2] = 14 + transmission * (glow * 50 + reflection * 148 + ember * 46  + plasma * 171 + core * 223) + rimLight * 24;
+        const rimLight = veil * (1 - veil) * (.15 + key + .5 * fill);
+        const reflection = glow * key, haze = glow * fill;
+        for (let channel = 0; channel < 3; channel++) {
+          const radiance = glow * cloud[channel] + reflection * primary[channel] + haze * secondary[channel]
+            + plasma * gasLight[channel] + core * star[channel];
+          data[i + channel] = base[channel] + transmission * radiance + rimLight * edgeLight[channel];
+        }
       }
     }
   };

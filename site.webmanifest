@@ -4,8 +4,8 @@
   "description": "Portfolio of web designer and developer Stefan Mihajlovic.",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#090909",
-  "theme_color": "#090909",
+  "background_color": "#0a0712",
+  "theme_color": "#0a0712",
   "icons": [
     {
       "src": "/images/favicon.png?v=3",

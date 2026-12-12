@@ -57,10 +57,10 @@ const canonicalOrigin = 'https://stefanmihajlovic.com';
     check((await (await context.request.get(origin + '/robots.txt')).text()).includes(canonicalOrigin + '/sitemap.xml'), 'robots.txt missing sitemap');
     // SPA navigation must update all page-specific metadata, including JSON-LD.
     const interactive = await browser.newPage();
-    await interactive.goto(origin);
-    await interactive.locator('.site-header nav a[href="/projects/"]').click();
-    await interactive.waitForURL('**/projects/');
-    await interactive.waitForFunction(() => document.querySelector('script[type="application/ld+json"]')?.textContent.includes('CollectionPage'));
+    await interactive.goto(origin + "/about/");
+    await interactive.locator('.site-header nav a[href="/#projects"]').click();
+    await interactive.waitForURL('**/#projects');
+    await interactive.waitForFunction(() => document.querySelector('script[type="application/ld+json"]')?.textContent.includes('ItemList'));
     check(await interactive.locator('meta[name="twitter:title"]').getAttribute('content') === await interactive.title(), 'SPA Twitter title is stale');
     console.log(`SEO: ${urls.length} sitemap pages, ${resources.size} internal resources, no-JS content and SPA metadata checked.`);
     if (failures.length) throw Error(failures.join('\n'));

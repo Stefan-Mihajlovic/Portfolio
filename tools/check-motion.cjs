@@ -55,11 +55,31 @@ const origin = process.env.PORTFOLIO_URL || 'http://127.0.0.1:4173';
             results.push({ hz, mode, draws: draws - before, gas: gpuDraws - gasBefore });
           }
         }
+        // Read the distant star tile's translation after the forward flight.
+        // One swipe crosses the launch boundary, then reverses into the intro.
+        const ctx = document.querySelector('.scroll-star-canvas').getContext('2d');
+        const translate = ctx.translate.bind(ctx);
+        let tileY;
+        ctx.translate = (x, y) => { tileY = y; translate(x, y); };
+        const at = y => {
+          sampleY = y;
+          window.dispatchEvent(new Event('scroll'));
+          for (let i = 0; i < 40; i++) step(60);
+          return tileY;
+        };
+        const end = sampleY + 100;
+        skyTest.setProjectDistance(1, end);
+        const offsets = [at(end - 50), at(end + 250), at(end + 500), at(end - 50)];
         skyTest.setPaused(true); step(144);
         const pausedDraws = draws, pausedGas = gpuDraws;
         for (let i = 0; i < 10; i++) step(144);
-        return { results, gpu: gpuDraws > 0, pausedDraws: draws - pausedDraws, pausedGas: gpuDraws - pausedGas };
+        return { results, offsets, gpu: gpuDraws > 0, pausedDraws: draws - pausedDraws, pausedGas: gpuDraws - pausedGas };
       });
+      const [start, first, second, back] = samples.offsets;
+      assert.ok(first < start && second < first && Math.abs(start - back) < .001,
+        'Stars continue vertically through projects and return to the intro');
+      assert.ok(Math.abs((start - first) - (first - second)) < .001,
+        'Only scroll beyond the first cover counts toward vertical parallax');
       for (const sample of samples.results) assert.equal(sample.draws, 30, JSON.stringify({ mobile, ...sample }));
       if (samples.gpu) {
         for (const sample of samples.results) assert.equal(sample.gas, 30, 'GPU dust follows every display tick');
@@ -117,7 +137,8 @@ const origin = process.env.PORTFOLIO_URL || 'http://127.0.0.1:4173';
       let max = 0, total = 0, count = 0;
       for (const [flightId, progress, w, h] of [[0,1,300,165],[1,0,300,165],[1,.4,300,165],[2,0,300,165],[2,.6,165,300],[2,1,165,300]]) {
         const frame = { w, h, flightId, progress, phase: 4.25, camera: 575, focusX: .51, focusY: .46,
-          region: nebulaRegion(['/', '/about/', '/projects/'][flightId]) };
+          region: { ...nebulaRegion(['/', '/eaes-video-corner/', '/case-studies/tab-volume-manager/'][flightId]),
+            theme: [undefined, 'orange', 'cobalt'][flightId] } };
         reference(frame); accelerated(frame);
         copy.canvas.width = w; copy.canvas.height = h;
         copy.drawImage(gpu, 0, 0);
@@ -195,8 +216,8 @@ const origin = process.env.PORTFOLIO_URL || 'http://127.0.0.1:4173';
       const Original = window.Lenis;
       window.Lenis = class extends Original { constructor(...args) { super(...args); window.lenisRestarts++; } };
     });
-    await page.locator('.site-header nav a[href="/projects/"]').click();
-    await page.waitForURL('**/projects/');
+    await page.locator('.site-header nav a[href="/skills/"]').click();
+    await page.waitForURL('**/skills/');
     await page.waitForFunction(() => !document.body.classList.contains('in-transit'));
     assert.equal(await page.evaluate(() => lenisRestarts), 0, 'Navigation preserves scroll engine');
     assert.equal(await page.evaluate(() => scrollY), 0, 'New route starts at top');
@@ -211,7 +232,7 @@ const origin = process.env.PORTFOLIO_URL || 'http://127.0.0.1:4173';
     await page.locator('.site-header nav a[href="/about/"]').click();
     await page.waitForURL('**/about/');
     await page.goBack();
-    await page.waitForFunction(() => document.querySelector('main').dataset.page === 'projects' && !document.body.classList.contains('in-transit'));
+    await page.waitForFunction(() => document.querySelector('main').dataset.page === 'skills' && !document.body.classList.contains('in-transit'));
     assert.ok(await page.evaluate(() => window.cloudCanvas === document.querySelector('.nebula-canvas')),
       'Back during arrival preserves the original sky canvas');
     assert.deepEqual(errors, []);

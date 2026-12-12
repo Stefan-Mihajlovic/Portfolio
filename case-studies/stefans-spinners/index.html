@@ -8,7 +8,7 @@
     <meta name="description" content="A collection of 60 CSS loading indicators for React, with an interactive playground, live code examples, and accessible defaults." />
     <meta name="author" content="Stefan Mihajlovic" />
     <meta name="robots" content="index, follow, max-image-preview:large" />
-    <meta name="theme-color" content="#08090b" />
+    <meta name="theme-color" content="#0a0712" />
     <link rel="canonical" href="https://stefanmihajlovic.com/case-studies/stefans-spinners/" />
     <link rel="manifest" href="/site.webmanifest" />
     <link rel="icon" href="/images/favicon-32.png?v=1" type="image/png" />
@@ -64,7 +64,7 @@
           "@type": "ListItem",
           "position": 2,
           "name": "Projects",
-          "item": "https://stefanmihajlovic.com/projects/"
+          "item": "https://stefanmihajlovic.com/#projects"
         },
         {
           "@type": "ListItem",
@@ -127,7 +127,7 @@
     >
   </head>
   <body data-portfolio="true" data-space-theme="silver">
-    <div class="space-atmosphere" aria-hidden="true"><div class="nebula nebula-violet"></div><div class="nebula nebula-blue"></div><div class="nebula nebula-teal"></div></div>
+    <div class="space-atmosphere" aria-hidden="true"><div class="nebula nebula-violet"></div><div class="nebula nebula-lilac"></div><div class="nebula nebula-pearl"></div></div>
     <div aria-hidden="true" class="starfield">
       <div class="star-layer stars-far"></div>
       <div class="star-layer stars-near"></div>
@@ -139,7 +139,7 @@
       >
       <nav aria-label="Main navigation" id="primary-nav" data-lenis-prevent>
         <a class="nav-home" href="/"><span>Home</span></a>
-        <a href="/projects/"><span>Projects</span></a
+        <a href="/#projects"><span>Projects</span></a
         ><a href="/about/"><span>About</span></a
         ><a href="/skills/"><span>Skills</span></a
         ><a class="nav-contact" href="/contact/"><span>Contact</span></a>
@@ -160,10 +160,10 @@
     <div class="menu-scrim" aria-hidden="true"></div>
     <main class="case-page" data-space-theme="silver" data-page="case-studies" id="main" tabindex="-1">
       <div class="page-content">
-        <a class="back-link reveal" href="/projects/">All projects</a>
+        <a class="back-link reveal" href="/#projects">All projects</a>
         <section class="page-intro reveal">
           <h1>Stefan’s Spinners</h1>
-          <p>A little personality for the moments in between.</p>
+          <p>I made 60 different ways to say “hang on a second” in React.</p>
         </section>
         <section aria-label="Project visuals" class="case-gallery">
           <button class="gallery-image reveal" aria-label="Enlarge Stefan’s Spinners logo surrounded by concentric circles of loading indicators">
@@ -182,17 +182,28 @@
           <div><h2>Focus</h2><p>60 customizable loading indicators, with a live playground and accessible defaults.</p></div>
         </section>
         <div class="case-story">
-          <section class="story-row reveal"><h2>The idea</h2><p>Loading states are small, but they are part of the experience. I wanted a collection with enough personality to make waiting feel considered, while staying simple to use in a real interface.</p></section>
-          <section class="story-row reveal"><h2>A place to try things</h2><p>The gallery brings 60 loading indicators into one searchable collection. Each component has its own page, so browsing a shape, adjusting its motion, and finding the implementation all happen in the same place.</p></section>
-          <section class="story-row reveal"><h2>Controls that match the component</h2><p>Size, color, speed, easing, and opacity sit beside the live preview. Shape controls go further: an orbit has tilt, a bloom has petal dimensions, and an arc has its own stroke and length. The controls expose what makes each animation different.</p></section>
-          <section class="story-row reveal"><h2>From preview to React</h2><p>The editable React example stays connected to the preview. Literal prop changes update the component and its controls; an incomplete edit keeps the last valid preview. The editor reads supported values without executing arbitrary JavaScript.</p></section>
-          <section class="story-row reveal"><h2>Built for real interfaces</h2><p>The published package includes TypeScript declarations, ESM and CommonJS builds, and automatic browser styles. Animation runs in CSS, with no animation runtime. Accessible labels, decorative mode, pause controls, reduced-motion support, and server rendering are part of the component API.</p></section>
+          <section class="story-row reveal">
+            <h2>Pick a shape</h2>
+            <p>The gallery lets you compare all 60 spinners in motion. Click one and you can change the size, color, speed and easing while it’s running.</p>
+          </section>
+          <section class="story-row reveal">
+            <h2>What makes a bloom?</h2>
+            <p>Bloom has controls for petal dimensions. Orbit has a tilt control. Each spinner gets a few settings specific to its shape.</p>
+          </section>
+          <section class="story-row reveal">
+            <h2>Half a line of code</h2>
+            <p>Edit a prop and the preview updates. If you pause halfway through typing a value, the last working version keeps spinning. The editor reads supported values without executing arbitrary JavaScript.</p>
+          </section>
+          <section class="story-row reveal">
+            <h2>When to stop spinning</h2>
+            <p>CSS handles the motion. The library includes pause controls and reduced motion support, plus accessible labels for loading states and a decorative mode for when the text already says enough.</p>
+          </section>
         </div>
         <div class="case-actions reveal">
-          <a class="pill-link case-primary" href="https://spinners.stefanmihajlovic.com/" target="_blank" rel="noopener noreferrer">Explore the spinners</a>
+          <a class="pill-link case-primary" href="https://spinners.stefanmihajlovic.com/" target="_blank" rel="noopener noreferrer">Try the playground</a>
           <a class="pill-link" href="https://github.com/Stefan-Mihajlovic/stefans-spinners" target="_blank" rel="noopener noreferrer">GitHub</a>
           <a class="pill-link kofi-support" href="https://ko-fi.com/R8T429ZEW5" target="_blank" rel="noopener noreferrer" aria-label="Support Stefan’s Spinners on Ko-fi"><img src="/assets/icons/kofi.webp" width="28" height="23" alt="" loading="lazy" decoding="async">Support this project</a>
-          <a class="pill-link" href="/projects/">More projects</a>
+          <a class="pill-link" href="/#projects">More projects</a>
         </div>
       </div>
       <footer class="site-footer reveal">

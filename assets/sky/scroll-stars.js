@@ -25,6 +25,9 @@ export function createScrollStars(host) {
   addEventListener('scroll', sampleScroll, { passive: true });
   let paused = false, ready = false, initializing = false, frame = 0, previous = 0;
   let width = 0, height = 0, scroll = window.scrollY, scrollOffset = 0, velocity = 0;
+  let flight = null, previousFlight = 0, depthDelta = 0, depthVelocity = 0;
+  let parallaxStart = 0;
+  const verticalScroll = y => Math.max(0, y - parallaxStart);
   let targetScrollOffset = 0, maxScroll = 0, pixelRatio = 0;
   let panX = 0, panY = 0, targetX = 0, targetY = 0;
   let travelStart = -10000, ignoreUntil = 0, elapsed = 0;
@@ -35,6 +38,7 @@ export function createScrollStars(host) {
   let centeredFlight = false;
   let travelBoost = 1;
   let destination = nebulaRegion(location.pathname, scroll), flightId = 0;
+  destination.theme = document.body.dataset.spaceTheme;
   const wrap = (n, max) => ((n % max) + max) % max;
   const hash = n => { const x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
   const smooth = t => t * t * (3 - 2 * t);
@@ -55,7 +59,7 @@ export function createScrollStars(host) {
     tile.width = tile.height = size;
     const surface = tile.getContext('2d');
     if (!surface) return null;
-    const colors = ['#b9ccdc', '#f0e5cb', '#99b7cc'];
+    const colors = ['#d9c8ff', '#f7efff', '#b797f5'];
     for (let i = 0; i < 3480; i++) {
       let x = hash(i + 524) * size, y = hash(i + 3701) * size;
       if (i >= 2040) {
@@ -85,7 +89,16 @@ export function createScrollStars(host) {
     const cx = width * .5 + panX;
     const cy = height * (centeredFlight ? homeFlightFocusY(1 - distance) : .46) + panY;
     if (drawNebula && width && height) {
-      drawNebula(width, height, dt, scrollOffset, destination, flightId, distance, cx / width, cy / height);
+      // Move into the same cloud field as the cards approach.
+      const region = flight ? {
+        ...destination,
+        scale: destination.scale / (1 + flight * .095),
+        x: destination.x + Math.sin(flight * .91) * .14,
+        y: destination.y + flight * .046,
+        lightX: .27 * Math.cos(flight * 1.54) + .12 * Math.sin(flight * 1.54),
+        lightY: -.19 * Math.cos(flight * 1.54) + .26 * Math.sin(flight * 1.54),
+      } : destination;
+      drawNebula(width, height, dt, scrollOffset, region, flightId, distance, cx / width, cy / height);
     }
     if (distantStars) {
       distantTravel += dt * (.14 + warp * 4 * travelBoost);
@@ -101,30 +114,31 @@ export function createScrollStars(host) {
     }
     ctx.lineCap = 'round';
     // Constant colors plus globalAlpha avoid allocating/parsing a color per star.
-    ctx.fillStyle = 'rgb(248,249,255)';
+    ctx.fillStyle = 'rgb(248,243,255)';
     const scrollPhase = wrap(scrollOffset * .00024, 3.6);
-    const advance = speed * dt;
+    const advance = dt ? speed * dt + depthDelta : 0;
+    const streak = Math.max(-1.25, Math.min(1.25, depthVelocity * .95));
     for (const star of stars) {
       star.z -= advance;
-      if (star.z < .14) star.z += 3.8;
+      if (star.z < .14 || star.z >= 3.94) star.z = .14 + wrap(star.z - .14, 3.8);
       const shiftedY = star.y + scrollPhase;
       const sy = shiftedY < 3.6 ? shiftedY - 1.8 : shiftedY - 5.4;
       const x = cx + star.x / star.z * focal;
       const y = cy + sy / star.z * focal;
       if (x < -100 || x > width + 100 || y < -100 || y > height + 100) continue;
       const fade = Math.min(1, (star.z - .14) * 3, (3.94 - star.z) * 3);
-      const alpha = Math.min(.95, star.alpha * (.8 + 1.6 / star.z) * fade * (1 + warp * .65 * travelBoost));
-      const radius = Math.min(2.1, Math.max(.35, star.radius * .9 / star.z));
-      const trailZ = star.z + warp * (.09 + .12 / star.z) * travelBoost;
+      const alpha = Math.min(.95, star.alpha * (.8 + 1.6 / star.z) * fade * (1 + warp * .65 * travelBoost + Math.abs(streak) * 2.4));
+      const radius = Math.min(2.1, Math.max(.35, star.radius * .9 / star.z) + .27 * Math.abs(streak));
+      const trailZ = Math.max(.1, star.z + (warp * travelBoost + streak) * (.09 + .12 / star.z));
       const tx = cx + star.x / trailZ * focal;
       const ty = cy + sy / trailZ * focal + Math.max(-32, Math.min(32, velocity * .009 / star.z));
       const dx = x - tx, dy = y - ty;
       ctx.globalAlpha = alpha;
       if (dx * dx + dy * dy > 1) {
         const gradient = ctx.createLinearGradient(tx, ty, x, y);
-        gradient.addColorStop(0, 'rgba(194,210,239,0)');
-        gradient.addColorStop(.65, 'rgba(210,222,244,.35)');
-        gradient.addColorStop(1, 'rgb(238,241,250)');
+        gradient.addColorStop(0, 'rgba(174,127,255,0)');
+        gradient.addColorStop(.65, 'rgba(216,188,255,.35)');
+        gradient.addColorStop(1, 'rgb(244,236,255)');
         ctx.strokeStyle = gradient;
         ctx.lineWidth = radius * .9;
         ctx.beginPath(); ctx.moveTo(tx, ty); ctx.lineTo(x, y); ctx.stroke();
@@ -164,12 +178,12 @@ export function createScrollStars(host) {
       const tx = meteor.x - Math.cos(angle) * length;
       const ty = meteor.y - Math.sin(angle) * length;
       const trail = ctx.createLinearGradient(tx, ty, meteor.x, meteor.y);
-      trail.addColorStop(0, 'rgba(166,193,255,0)');
-      trail.addColorStop(.65, `rgba(193,213,255,${glow * .2})`);
-      trail.addColorStop(1, `rgba(248,246,237,${glow * .95})`);
+      trail.addColorStop(0, 'rgba(178,122,255,0)');
+      trail.addColorStop(.65, `rgba(210,177,255,${glow * .2})`);
+      trail.addColorStop(1, `rgba(248,234,255,${glow * .95})`);
       ctx.strokeStyle = trail; ctx.lineWidth = 1.15;
       ctx.beginPath(); ctx.moveTo(tx, ty); ctx.lineTo(meteor.x, meteor.y); ctx.stroke();
-      ctx.fillStyle = `rgba(255,254,245,${glow})`;
+      ctx.fillStyle = `rgba(255,248,255,${glow})`;
       ctx.beginPath(); ctx.arc(meteor.x, meteor.y, 1.35, 0, Math.PI * 2); ctx.fill();
     }
   }
@@ -182,7 +196,12 @@ export function createScrollStars(host) {
     previous = time;
     const moving = enabled();
     if (moving) {
-      const delta = time > ignoreUntil ? sampledScroll - scroll : 0;
+      // Only the pinned intro consumes scroll as forward motion. Count the
+      // rest of a swipe vertically, even when it crosses both in one frame.
+      const delta = time > ignoreUntil ? verticalScroll(sampledScroll) - verticalScroll(scroll) : 0;
+      const travel = flight == null ? 0 : flight - previousFlight;
+      previousFlight = flight;
+      depthDelta = 2.85 * travel;
       targetScrollOffset -= delta;
       const oldOffset = scrollOffset;
       // Interpolate the camera, never the page: sparse native scroll samples
@@ -190,14 +209,15 @@ export function createScrollStars(host) {
       scrollOffset = touchInput
         ? scrollOffset + (targetScrollOffset - scrollOffset) * (1 - Math.exp(-dt * 18))
         : targetScrollOffset;
-      const cameraDelta = oldOffset - scrollOffset;
-      velocity += ((dt ? cameraDelta / dt : 0) - velocity) * (1 - Math.exp(-dt * 10));
+      const ease = 1 - Math.exp(-dt * 10);
+      depthVelocity += ((dt ? travel / dt : 0) - depthVelocity) * ease;
+      velocity += ((dt ? (oldOffset - scrollOffset) / dt : 0) - velocity) * ease;
       if (!centeredFlight || time >= travelStart + travelDuration) {
         panX += (targetX - panX) * (1 - Math.exp(-dt * 3));
         panY += (targetY - panY) * (1 - Math.exp(-dt * 3));
       }
       elapsed += dt;
-    } else velocity = 0;
+    } else velocity = depthVelocity = depthDelta = 0;
     scroll = sampledScroll;
     render(moving ? dt : 0, time);
     if (moving) frame = requestAnimationFrame(tick);
@@ -254,23 +274,34 @@ export function createScrollStars(host) {
   document.addEventListener('visibilitychange', () => { travelStart = -10000; meteor = null; resume(); });
   initialize();
   return {
-    travel(pathname = location.pathname, arrivalScroll = 0, duration = 1350, { centered = false, boost = 1, delay = 0 } = {}) {
+    travel(pathname = location.pathname, arrivalScroll = 0, duration = 1350, { centered = false, boost = 1, delay = 0, projectDistance = null, theme } = {}) {
       const now = performance.now();
       travelDuration = duration;
       centeredFlight = centered;
       travelBoost = boost;
       if (centered) panX = panY = 0;
       flightId++;
+      if (!centered) flight = previousFlight = projectDistance;
+      velocity = depthVelocity = 0;
       destination = nebulaRegion(pathname, scrollOffset + arrivalScroll);
+      destination.theme = theme;
       travelStart = enabled() ? now + delay : -10000;
       meteor = null;
       nextMeteor = elapsed + 3 + Math.random() * 3;
       if (!frame) resume();
     },
+    setProjectDistance(value, end = 0) {
+      parallaxStart = end;
+      if (flight == null || value == null) {
+        previousFlight = value;
+        depthVelocity = 0;
+      }
+      flight = value;
+    },
     setPaused(value) { if (paused === value) return; paused = value; if (value) { travelStart = -10000; meteor = null; } resume(); },
     resetScroll() {
       updateScrollBounds(); sampleScroll(); scroll = readScroll(); targetScrollOffset = scrollOffset;
-      velocity = 0; ignoreUntil = performance.now() + 160;
+      velocity = depthVelocity = 0; ignoreUntil = performance.now() + 160;
     },
   };
 }
