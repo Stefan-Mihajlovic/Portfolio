@@ -75,7 +75,8 @@ export function initProjectFlight(main, sky) {
   const intro = main.querySelector('.home-intro');
   const events = new AbortController();
   const { signal } = events;
-  let origin, step, width, height, radius, sx, sy, offset, drawWorlds;
+  let origin, step, width, height, radius, sx, sy, scale, offset, drawWorlds;
+  let stageWidth, stageHeight, sparkOutline, cardOutline;
   let frame = 0, lastTime, displayed;
   const progress = () => (scrollY - origin) / step;
 
@@ -105,7 +106,7 @@ export function initProjectFlight(main, sky) {
 
     const distance = displayed;
     if (!main.classList.contains('is-leaving')) sky.setProjectDistance(distance, origin + step);
-    drawWorlds(distance, stage.clientWidth, stage.clientHeight);
+    drawWorlds(distance, stageWidth, stageHeight);
     label.style.opacity = 1 - smooth(distance / .115);
     spark.style.opacity = 1 - smooth(distance / .05);
     intro.style.opacity = 1 - smooth((distance - .12) / .39);
@@ -113,17 +114,17 @@ export function initProjectFlight(main, sky) {
       cue.inert = distance > .115;
       syncOrbit();
     }
-    card.inert = distance < .7;
+    if (card.inert !== (distance < .7)) card.inert = distance < .7;
     card.style.opacity = smooth(distance / .035);
     if (distance < .91) {
       const rise = smooth(distance / .91);
       const grow = smooth((distance - .055) / .855);
       const aspect = smooth((distance - .09) / .235);
-      const scale = Math.sqrt(sx * sy);
       const x = mix(mix(sx, scale, aspect), 1, grow);
       const y = mix(mix(sy, scale, aspect), 1, grow);
       visual.style.transform = 'translateY(' + (1 - rise) * offset + 'px) scale(' + x + ',' + y + ')';
-      visual.style.clipPath = coverOutline(width, height, radius, distance);
+      visual.style.clipPath = distance <= .05 ? sparkOutline : distance >= .885 ? cardOutline
+        : coverOutline(width, height, radius, distance);
       visual.style.setProperty('--shine', 1 - smooth((distance - .145) / .205));
       const ink = smooth((distance - .62) / .27);
       caption.style.opacity = ink;
@@ -149,6 +150,8 @@ export function initProjectFlight(main, sky) {
     step = launch.offsetHeight - stage.offsetHeight;
     if (step <= 0) return;
     launchDistance = step;
+    stageWidth = stage.clientWidth;
+    stageHeight = stage.clientHeight;
     const star = spark.getBoundingClientRect();
     const style = getComputedStyle(visual);
     width = parseFloat(style.width);
@@ -156,6 +159,9 @@ export function initProjectFlight(main, sky) {
     radius = parseFloat(style.borderTopLeftRadius);
     sx = star.width * 22 / 24 / width;
     sy = star.height / height;
+    scale = Math.sqrt(sx * sy);
+    sparkOutline = coverOutline(width, height, radius, 0);
+    cardOutline = coverOutline(width, height, radius, 1);
     offset = star.top + star.height / 2 - stage.getBoundingClientRect().top - visual.offsetTop - height / 2;
     alignList(stage);
     cancelAnimationFrame(frame);

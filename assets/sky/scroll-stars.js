@@ -32,7 +32,7 @@ export function createScrollStars(host) {
   let panX = 0, panY = 0, targetX = 0, targetY = 0;
   let travelStart = -10000, ignoreUntil = 0, elapsed = 0;
   let meteor = null, nextMeteor = 1.5 + Math.random();
-  let canvas, ctx, drawNebula, distantStars, stars = [];
+  let canvas, ctx, drawNebula, distantStars, trailGradient, stars = [];
   let distantTravel = 0;
   let travelDuration = 1350;
   let centeredFlight = false;
@@ -118,6 +118,10 @@ export function createScrollStars(host) {
     const scrollPhase = wrap(scrollOffset * .00024, 3.6);
     const advance = dt ? speed * dt + depthDelta : 0;
     const streak = Math.max(-1.25, Math.min(1.25, depthVelocity * .95));
+    const stretch = warp * travelBoost + streak;
+    const intensity = 1 + warp * .65 * travelBoost + Math.abs(streak) * 2.4;
+    const extraRadius = .27 * Math.abs(streak);
+    ctx.strokeStyle = trailGradient;
     for (const star of stars) {
       star.z -= advance;
       if (star.z < .14 || star.z >= 3.94) star.z = .14 + wrap(star.z - .14, 3.8);
@@ -126,23 +130,30 @@ export function createScrollStars(host) {
       const x = cx + star.x / star.z * focal;
       const y = cy + sy / star.z * focal;
       if (x < -100 || x > width + 100 || y < -100 || y > height + 100) continue;
-      const fade = Math.min(1, (star.z - .14) * 3, (3.94 - star.z) * 3);
-      const alpha = Math.min(.95, star.alpha * (.8 + 1.6 / star.z) * fade * (1 + warp * .65 * travelBoost + Math.abs(streak) * 2.4));
-      const radius = Math.min(2.1, Math.max(.35, star.radius * .9 / star.z) + .27 * Math.abs(streak));
-      const trailZ = Math.max(.1, star.z + (warp * travelBoost + streak) * (.09 + .12 / star.z));
+      const trailZ = Math.max(.1, star.z + stretch * (.09 + .12 / star.z));
       const tx = cx + star.x / trailZ * focal;
       const ty = cy + sy / trailZ * focal + Math.max(-32, Math.min(32, velocity * .009 / star.z));
+      // Keep streaks crossing an edge even when their heads are outside it.
+      const pad = star.glint ? 9 : 3;
+      const outside = x < -pad || x > width + pad || y < -pad || y > height + pad;
+      if (outside && ((x < -pad && tx < -pad) || (x > width + pad && tx > width + pad) ||
+          (y < -pad && ty < -pad) || (y > height + pad && ty > height + pad))) continue;
+      const fade = Math.min(1, (star.z - .14) * 3, (3.94 - star.z) * 3);
+      const alpha = Math.min(.95, star.alpha * (.8 + 1.6 / star.z) * fade * intensity);
+      const radius = Math.min(2.1, Math.max(.35, star.radius * .9 / star.z) + extraRadius);
       const dx = x - tx, dy = y - ty;
       ctx.globalAlpha = alpha;
-      if (dx * dx + dy * dy > 1) {
-        const gradient = ctx.createLinearGradient(tx, ty, x, y);
-        gradient.addColorStop(0, 'rgba(174,127,255,0)');
-        gradient.addColorStop(.65, 'rgba(216,188,255,.35)');
-        gradient.addColorStop(1, 'rgb(244,236,255)');
-        ctx.strokeStyle = gradient;
-        ctx.lineWidth = radius * .9;
-        ctx.beginPath(); ctx.moveTo(tx, ty); ctx.lineTo(x, y); ctx.stroke();
+      const length2 = dx * dx + dy * dy;
+      if (length2 > 1) {
+        // The same unit gradient fits every trail. Uniform scaling keeps the
+        // round caps circular; compensate its width in local coordinates.
+        const a = dx * pixelRatio, b = dy * pixelRatio;
+        ctx.setTransform(a, b, -b, a, tx * pixelRatio, ty * pixelRatio);
+        ctx.lineWidth = radius * .9 / Math.sqrt(length2);
+        ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(1, 0); ctx.stroke();
+        ctx.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
       }
+      if (outside) continue;
       ctx.beginPath(); ctx.arc(x, y, radius, 0, Math.PI * 2); ctx.fill();
       // Sparse Spinners glints: more distant stars remain simple dots.
       if (star.glint && star.z < 2.2 && warp < .2) {
@@ -243,6 +254,10 @@ export function createScrollStars(host) {
       });
       canvas = document.createElement('canvas'); canvas.className = 'scroll-star-canvas';
       ctx = canvas.getContext('2d'); if (!ctx) return;
+      trailGradient = ctx.createLinearGradient(0, 0, 1, 0);
+      trailGradient.addColorStop(0, 'rgba(174,127,255,0)');
+      trailGradient.addColorStop(.65, 'rgba(216,188,255,.35)');
+      trailGradient.addColorStop(1, 'rgb(244,236,255)');
       distantStars = createDistantStars();
       host.prepend(canvas);
       const atmosphere = document.querySelector('.space-atmosphere');

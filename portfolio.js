@@ -87,6 +87,7 @@ identity.addEventListener('click', playLogo);
 
 function updateBackToTop() {
   const visible = scrollY > 180;
+  if (backToTop.classList.contains('is-visible') === visible) return;
   backToTop.classList.toggle('is-visible', visible);
   backToTop.tabIndex = visible ? 0 : -1;
   backToTop.setAttribute('aria-hidden', String(!visible));
@@ -404,7 +405,7 @@ function initName() {
     start();
   }
   function leave() { active = false; values.forEach(v => v.target = 0); start(); scheduleAmbient(); }
-  function refreshPointer() { bounds = undefined; centers = []; if (mousePosition) move(mousePosition); }
+  function refreshPointer() { bounds = undefined; centers.length = 0; if (mousePosition) move(mousePosition); }
   let disposed = false;
   document.addEventListener('pointermove', move, { capture: true, passive: true });
   document.addEventListener('pointerleave', leave);

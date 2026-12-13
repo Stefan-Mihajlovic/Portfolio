@@ -1,3 +1,4 @@
+import { buildWorlds } from './build-worlds.mjs';
 import { build } from 'esbuild';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
@@ -16,6 +17,7 @@ await build({
   outfile: workerPath,
 });
 const workerVersion = createHash('sha256').update(await readFile(path.join(root, workerPath))).digest('hex').slice(0, 12);
+await buildWorlds(path.join(root, 'assets/build'));
 const starTiles = await Promise.all(['far', 'near'].map(name =>
   readFile(path.join(root, 'assets/sky', `stars-${name}.svg`), 'utf8')
 ));
