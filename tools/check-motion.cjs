@@ -2,6 +2,41 @@
 const { chromium, devices } = require('playwright');
 const assert = require('node:assert/strict');
 const origin = process.env.PORTFOLIO_URL || 'http://127.0.0.1:4173';
+
+async function checkProjectScroll(browser, mobile) {
+  const page = await browser.newPage(mobile ? devices['iPhone 13'] : {});
+  const touch = mobile && await page.context().newCDPSession(page);
+  async function gesture(direction) {
+    if (!touch) return page.mouse.wheel(0, direction * 2);
+    const send = (type, y) => touch.send('Input.dispatchTouchEvent', {
+      type, touchPoints: y ? [{ x: 180, y }] : [],
+    });
+    await send('touchStart', 380);
+    await send('touchMove', 380 - direction * 24);
+    await send('touchMove', 380 - direction * 32);
+    await send('touchEnd');
+  }
+  await page.addInitScript(() => sessionStorage.setItem('portfolio-home-flight', '1'));
+  await page.goto(origin);
+  const end = await page.locator('.flight-stage').evaluate(el => el.parentElement.offsetHeight - el.offsetHeight);
+  for (const direction of [1, -1]) {
+    await gesture(direction);
+    await page.waitForFunction(y => scrollY > y * .1 && scrollY < y * .9, end, { timeout: 2500 });
+    // Neither a reversal nor a second large impulse should be queued.
+    await gesture(-direction);
+    await page.keyboard.press(direction > 0 ? 'PageDown' : 'PageUp');
+    await page.waitForFunction(() => !document.documentElement.classList.contains('flight-scrolling'), null, { timeout: 2500 });
+    await page.waitForTimeout(140);
+    assert.equal(await page.evaluate(() => scrollY), direction > 0 ? end : 0);
+  }
+  await page.keyboard.press('ArrowDown');
+  await page.waitForFunction(y => scrollY === y && !document.documentElement.classList.contains('flight-scrolling'), end, { timeout: 2500 });
+  await gesture(1);
+  await page.waitForFunction(y => scrollY > y, end, { timeout: 1500 });
+  await page.close();
+  console.log(mobile ? 'Touch' : 'Wheel', 'first project opens and closes on one gesture, then releases scrolling');
+}
+
 (async () => {
   const browser = await chromium.launch({ channel: process.env.PORTFOLIO_BROWSER || 'msedge' });
   try {
@@ -99,6 +134,7 @@ const origin = process.env.PORTFOLIO_URL || 'http://127.0.0.1:4173';
       document.querySelector('.dust-ready canvas'));
     await firstVisit.close();
     console.log('First mobile visit renders stars and nebula during the title entrance without a tile fetch');
+    for (const mobile of [false, true]) await checkProjectScroll(browser, mobile);
     const gasPage = await browser.newPage();
     await gasPage.goto(origin);
     const changes = await gasPage.evaluate(async () => {

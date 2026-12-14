@@ -1,6 +1,8 @@
 import { createWorlds } from './worlds.js';
 
 const motion = matchMedia('(prefers-reduced-motion: no-preference) and (min-height: 520px)');
+const cueEnd = .115;
+const launchDuration = 1080;
 
 // Keep the measured launch distance for history returns partway through the morph.
 let launchDistance = 0;
@@ -62,9 +64,9 @@ function coverOutline(w, h, radius, distance) {
 
 // Only the first project is pinned. Once the star opens, the sticky stage
 // reaches the end of its parent and scrolls away with the rest of the page.
-export function initProjectFlight(main, sky) {
+export function initProjectFlight(main, sky, resetScroll) {
   const stage = main.querySelector('.flight-stage');
-  if (!stage) return () => {};
+  if (!stage) return;
   const launch = stage.parentElement;
   const card = stage.querySelector('.work-card');
   const visual = card.querySelector('.project-visual');
@@ -79,6 +81,78 @@ export function initProjectFlight(main, sky) {
   let stageWidth, stageHeight, sparkOutline, cardOutline;
   let frame = 0, lastTime, displayed;
   const progress = () => (scrollY - origin) / step;
+  let automatic, controls, finger, fromList;
+
+  // The Projects anchor can land a pixel past the sticky boundary.
+  const belowStage = () => scrollY > origin + step + 2;
+
+  // Remove blocking listeners entirely for native scrolling through the list.
+  function syncControls() {
+    const enabled = motion.matches && step > 0 && (automatic || !belowStage());
+    if (!enabled) {
+      controls?.abort();
+      controls = finger = null;
+    } else if (!controls) {
+      controls = new AbortController();
+      const options = { capture: true, passive: false, signal: controls.signal };
+      window.addEventListener('wheel', wheel, options);
+      window.addEventListener('touchstart', touchStart, { ...options, passive: true });
+      window.addEventListener('touchmove', touchMove, options);
+      window.addEventListener('keydown', keyDown, options);
+    }
+  }
+
+  function start(to) {
+    if (automatic) return automatic.to === to;
+    if (!motion.matches || !(step > 0) || belowStage() || main.inert ||
+        main.classList.contains('is-leaving') || document.querySelector('dialog[open]')) return false;
+    const from = clamp(progress());
+    if (Math.abs(to - from) * step < 1) return false;
+    resetScroll();
+    fromList = false;
+    automatic = { time: performance.now(), to };
+    document.documentElement.classList.add('flight-scrolling');
+    syncControls();
+    if (!frame) frame = requestAnimationFrame(render);
+    return true;
+  }
+  function cancel() {
+    automatic = finger = null;
+    // An explicit Home/back-to-top scroll already has its own easing.
+    // Crossing the stage on that trip must not start a second animation.
+    fromList = false;
+    document.documentElement.classList.remove('flight-scrolling');
+    syncControls();
+  }
+  function wheel(event) {
+    if (event.ctrlKey || event.defaultPrevented) return;
+    if (automatic || (Math.abs(event.deltaY) > Math.abs(event.deltaX) && start(event.deltaY > 0 ? 1 : 0))) {
+      if (event.cancelable) event.preventDefault();
+      // Lenis listens on the bubbling phase and would otherwise queue the delta.
+      event.stopPropagation();
+    }
+  }
+  function touchStart(event) {
+    finger = event.touches.length === 1 ? event.touches[0] : null;
+  }
+  function touchMove(event) {
+    if (!finger || event.touches.length !== 1) return;
+    const point = event.touches[0];
+    const dy = finger.clientY - point.clientY;
+    if (!automatic && (Math.abs(dy) <= Math.abs(finger.clientX - point.clientX) || !start(dy > 0 ? 1 : 0))) return;
+    // The compositor can already own a second swipe during touch momentum.
+    // Still launch in that case: the root lock stops the remaining momentum.
+    if (event.cancelable) event.preventDefault();
+    event.stopPropagation();
+  }
+  function keyDown(event) {
+    if (event.ctrlKey || event.altKey || event.metaKey || event.defaultPrevented ||
+        event.target.isContentEditable || event.target.closest?.('input, textarea, select, button, dialog')) return;
+    const down = event.key === 'ArrowDown' || event.key === 'PageDown' || (event.key === ' ' && !event.shiftKey);
+    const up = event.key === 'ArrowUp' || event.key === 'PageUp' || (event.key === ' ' && event.shiftKey);
+    if (automatic && (down || up || event.key === 'Home' || event.key === 'End')) event.preventDefault();
+    else if ((down || up) && start(down ? 1 : 0)) event.preventDefault();
+  }
 
   // Both copies share the SVG clock so letters can enter and leave the tail together.
   function syncOrbit() {
@@ -92,26 +166,35 @@ export function initProjectFlight(main, sky) {
   function render(now) {
     frame = 0;
     if (!motion.matches) return;
-    const target = clamp(progress());
-    // A fast swipe can cross the sticky boundary between two frames. Keep
-    // easing to the last frame instead of cutting straight to the open cover.
     const dt = Math.max(0, Math.min(32, now - lastTime || 16));
     lastTime = now;
-    if (displayed == null) displayed = target;
-    const delta = target - displayed;
-    const change = delta * (1 - Math.exp(-dt / 48));
-    displayed += Math.sign(delta) * Math.min(Math.abs(change), dt / 260);
-    if (Math.abs(target - displayed) < .0005) displayed = target;
-    else frame = requestAnimationFrame(render);
+    if (automatic) {
+      // One clock for the document, sky and cover. No second easing tail
+      // after the first card lands, even if the viewport resized mid-swipe.
+      automatic.from ??= clamp(progress());
+      const t = clamp((now - automatic.time) / launchDuration);
+      displayed = mix(automatic.from, automatic.to, smooth(t));
+      window.scrollTo({ top: origin + step * displayed, behavior: 'instant' });
+      if (t < 1) frame = requestAnimationFrame(render);
+      else cancel();
+    } else {
+      const target = clamp(progress());
+      if (displayed == null) displayed = target;
+      const delta = target - displayed;
+      const change = delta * (1 - Math.exp(-dt / 48));
+      displayed += Math.sign(delta) * Math.min(Math.abs(change), dt / 260);
+      if (Math.abs(target - displayed) < .0005) displayed = target;
+      else frame = requestAnimationFrame(render);
+    }
 
     const distance = displayed;
     if (!main.classList.contains('is-leaving')) sky.setProjectDistance(distance, origin + step);
     drawWorlds(distance, stageWidth, stageHeight);
-    label.style.opacity = 1 - smooth(distance / .115);
+    label.style.opacity = 1 - smooth(distance / cueEnd);
     spark.style.opacity = 1 - smooth(distance / .05);
     intro.style.opacity = 1 - smooth((distance - .12) / .39);
-    if (cue.inert !== (distance > .115)) {
-      cue.inert = distance > .115;
+    if (cue.inert !== (distance > cueEnd)) {
+      cue.inert = distance > cueEnd;
       syncOrbit();
     }
     if (card.inert !== (distance < .7)) card.inert = distance < .7;
@@ -141,7 +224,17 @@ export function initProjectFlight(main, sky) {
     caption.style.removeProperty('transform');
   }
   function schedule() {
-    if (!motion.matches || frame || displayed === clamp(progress())) return;
+    if (!motion.matches || automatic) return;
+    // An upward flick can start below the sticky stage. Take over as it
+    // crosses the first card, even if the finger is no longer on the screen.
+    if (!controls && belowStage()) return;
+    if (belowStage()) fromList = true;
+    else if (fromList && progress() < 1) {
+      fromList = false;
+      if (start(0)) return;
+    }
+    syncControls();
+    if (frame || displayed === clamp(progress())) return;
     frame = requestAnimationFrame(render);
   }
   function measure() {
@@ -164,6 +257,8 @@ export function initProjectFlight(main, sky) {
     cardOutline = coverOutline(width, height, radius, 1);
     offset = star.top + star.height / 2 - stage.getBoundingClientRect().top - visual.offsetTop - height / 2;
     alignList(stage);
+    fromList = belowStage();
+    syncControls();
     cancelAnimationFrame(frame);
     render(performance.now());
   }
@@ -173,6 +268,7 @@ export function initProjectFlight(main, sky) {
       drawWorlds ??= createWorlds(stage, main.querySelector('.project-list'));
       measure();
     } else {
+      cancel();
       displayed = undefined;
       sky.setProjectDistance(null);
       cue.inert = card.inert = false;
@@ -191,10 +287,13 @@ export function initProjectFlight(main, sky) {
   document.addEventListener('visibilitychange', syncOrbit, { signal });
   motion.addEventListener('change', sync, { signal });
   sync();
-  return () => {
+  function destroy() {
+    document.documentElement.classList.remove('flight-scrolling');
+    controls?.abort();
     events.abort();
     size.disconnect();
     cancelAnimationFrame(frame);
     sky.setProjectDistance(null);
-  };
+  }
+  return { start, cancel, destroy };
 }

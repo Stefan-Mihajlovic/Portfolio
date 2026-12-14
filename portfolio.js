@@ -44,7 +44,7 @@ let lenis,
   disposeReveals = () => {},
   disposeScrollCopy = () => {},
   disposeSkills = () => {},
-  disposeProjectFlight = () => {},
+  projectFlight,
   refreshScrollCopy = () => {},
   revealObserver,
   ambientObserver,
@@ -214,19 +214,6 @@ function updateMotion() {
       duration: 1.15,
       smoothWheel: true,
       syncTouch: false,
-    });
-    // Keep small trackpad movements precise. Spread larger wheel impulses
-    // across the approach without changing the requested scroll distance.
-    const normal = lenis.options.easing;
-    lenis.on('virtual-scroll', ({ deltaY }) => {
-      const remaining = lenis.targetScroll + deltaY - lenis.animatedScroll;
-      const nearIntro = document.querySelector('main.flight-on') &&
-        Math.min(lenis.animatedScroll, lenis.targetScroll + deltaY) < innerHeight;
-      const weight = nearIntro ? Math.max(0, Math.min(1, (Math.abs(remaining) / innerHeight - .14) / .85)) : 0;
-      lenis.options.easing = weight === 0 ? normal : t => {
-        const coast = t * (1 + t * (1 - t));
-        return normal(t) * (1 - weight) + coast * weight;
-      };
     });
   }
   document.dispatchEvent(new Event("portfolio-motion-change"));
@@ -556,6 +543,8 @@ function initScrollCopy() {
 }
 
 function scrollToY(top, immediate = false) {
+  if (top === 0 && !immediate && projectFlight?.start(0)) return;
+  projectFlight?.cancel();
   if (lenis) lenis.scrollTo(top, { immediate, duration: 1.08, easing: t => t * t * (3 - 2 * t) });
   else window.scrollTo({ top, behavior: immediate || !motionEnabled() ? 'instant' : 'smooth' });
 }
@@ -892,8 +881,8 @@ function initPage() {
   }
   disposeSkills();
   disposeSkills = initSkills();
-  disposeProjectFlight();
-  disposeProjectFlight = initProjectFlight(main, sky);
+  projectFlight?.destroy();
+  projectFlight = initProjectFlight(main, sky, () => lenis?.reset());
   initPageMotion(main);
   disposeScrollCopy();
   disposeScrollCopy = initScrollCopy();
@@ -1192,6 +1181,7 @@ async function navigate(url, { pop = false, key, point } = {}) {
     return;
   }
   navigating = true;
+  projectFlight?.cancel();
   closeMenu();
   const oldMain = document.querySelector("main");
   const animate = motionEnabled();
@@ -1295,6 +1285,7 @@ document.addEventListener("click", (e) => {
       closeMenu();
       if (url.hash === '#projects') {
         history.replaceState(history.state, '', url);
+        if (projectFlight?.start(1)) return;
         const top = target.getBoundingClientRect().top + scrollY - 110;
         scrollToY(top, Math.abs(top - scrollY) > 3 * innerHeight);
         return;

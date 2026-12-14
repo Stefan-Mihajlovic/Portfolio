@@ -2072,6 +2072,10 @@ body { position: relative; }
 .visiting-ship[hidden], .menu-open .visiting-ship { display: none; }
 
 /* The project list remains in normal flow until the flight is ready. */
+html.flight-scrolling { touch-action: pinch-zoom; }
+@media (hover: none) and (pointer: coarse) {
+  html.flight-scrolling { overflow-y: hidden; }
+}
 .flight-start, main:not(.flight-on) .flight-world { display: none; }
 main:not(.flight-on) .project-meta { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
 .flight-on .home-intro {
