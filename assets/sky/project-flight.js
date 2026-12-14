@@ -133,7 +133,10 @@ export function initProjectFlight(main, sky, resetScroll) {
     }
   }
   function touchStart(event) {
-    finger = event.touches.length === 1 ? event.touches[0] : null;
+    // iOS Safari updates the same Touch object as the finger moves.
+    // Snapshot the coordinates so the starting point stays fixed.
+    const point = event.touches[0];
+    finger = event.touches.length === 1 ? { clientX: point.clientX, clientY: point.clientY } : null;
   }
   function touchMove(event) {
     if (!finger || event.touches.length !== 1) return;

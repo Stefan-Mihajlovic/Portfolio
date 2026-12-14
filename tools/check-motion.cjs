@@ -29,7 +29,21 @@ async function checkProjectScroll(browser, mobile) {
     await page.waitForTimeout(140);
     assert.equal(await page.evaluate(() => scrollY), direction > 0 ? end : 0);
   }
-  await page.keyboard.press('ArrowDown');
+  if (mobile) {
+    // Unlike Chromium, iOS Safari can reuse one live Touch across events.
+    await page.evaluate(() => {
+      const point = { clientX: 180, clientY: 380 };
+      function dispatch(type) {
+        const event = new Event(type, { bubbles: true, cancelable: true });
+        Object.defineProperty(event, 'touches', { value: type === 'touchend' ? [] : [point] });
+        document.body.dispatchEvent(event);
+      }
+      dispatch('touchstart');
+      point.clientY -= 16;
+      dispatch('touchmove');
+      dispatch('touchend');
+    });
+  } else await page.keyboard.press('ArrowDown');
   await page.waitForFunction(y => scrollY === y && !document.documentElement.classList.contains('flight-scrolling'), end, { timeout: 2500 });
   await gesture(1);
   await page.waitForFunction(y => scrollY > y, end, { timeout: 1500 });
